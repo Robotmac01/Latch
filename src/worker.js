@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { fresh, up, act, next, may, view, words, load, ceiling } from "./rules.js";
 import { vibed, hmac, same } from "./vibed.js";
 import { till } from "./till.js";
-import { made, proved, un } from "./passkey.js";
+import { made, proved } from "./passkey.js";
 import { newKeys, sane, send } from "./push.js";
 import html from "./index.txt";
 import css from "./style.txt";
@@ -10,7 +10,7 @@ import js from "./app.txt";
 import shared from "./shared.txt";
 import noble from "./noble.txt";
 import sw from "./sw.txt";
-import icons from "./icons.txt";
+import { icon } from "./icon.js";
 
 const rnd = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, "0")).join("");
 const json = (o, status = 200) => Response.json(o, { status, headers: { "cache-control": "no-store" } });
@@ -429,7 +429,7 @@ export default {
     if (p === "/app.js") return file(js, "text/javascript");
     if (p === "/sw.js") return file(sw, "text/javascript");
     if (p === "/app.webmanifest") return file(JSON.stringify({ name: "Latch", short_name: "Latch", description: "A virtual card that stays locked until you say yes.", id: "/family", start_url: "/family", scope: "/", display: "standalone", background_color: "#eaeae7", theme_color: "#0c0c0d", icons: [192, 512].flatMap(n => ["any", "maskable"].map(purpose => ({ src: `/icon-${n}.png`, sizes: `${n}x${n}`, type: "image/png", purpose }))) }), "application/manifest+json");
-    const ic = p.match(/^\/icon-(180|192|512|96)\.png$/); if (ic) return new Response(un(JSON.parse(icons)[ic[1]]), { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } });
+    const ic = p.match(/^\/icon-(180|192|512|96)\.png$/); if (ic) return new Response(await icon(+ic[1]), { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } });
     if (p === "/api/push") return json({ key: (await hub.vapid()).pub });
     const kk = p.match(/^\/api\/key\/(start|new|in|get|save|drop)$/);
     if (kk && req.method === "POST") { const o = req.headers.get("origin"); if (o && o !== u.origin) return json({ error: "No" }, 400); return json(await env.HUB.get(env.HUB.idFromName("keys")).keys(kk[1], await req.json().catch(() => ({})), u.origin, req.headers.get("cf-connecting-ip") || "local")); }

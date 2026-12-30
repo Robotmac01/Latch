@@ -53,6 +53,12 @@ Scammers win by rushing people. In Nigeria social engineering was 47 percent of 
 | Risky asks stopped, monthly report | `src/rules.js`, `web/family.js` |
 | Big text, reading aloud, Pidgin, Yoruba, Igbo, Hausa | `web/words.js` |
 | Two phones, live, with a fallback for blocked networks | `src/worker.js`, `web/app.js` |
+| Fingerprint sign in, no password | `src/passkey.js`, `web/account.js` |
+| Phone alerts when Latch is closed | `src/push.js`, `web/phone.js`, `web/sw.js` |
+| Add to Home Screen | `src/icon.js`, `web/phone.js` |
+| Ask by voice | `web/app.js`, `heard` in `src/rules.js` |
+| One person finds a scam message, the whole family is warned | `web/check.js`, `src/rules.js` |
+| Lost phone: the second person starts the move, the card holder agrees | `src/rules.js`, `src/worker.js` |
 | Ask and answer in Telegram, voice notes included | `src/worker.js` |
 
 ## How Vibed is used
@@ -95,6 +101,8 @@ Ada's phone --+    one lock per      +-- Telegram
 | Lock, timer, secret word, signs, two phones | Live |
 | Vibed test card | Live. Frozen, loaded, opened and charged through the sandbox |
 | Pay on yes | Live on devnet. On 30 December 2026: locked card declined, $14 approved, $200 declined, $14 paid, locked again. Latch joins devnet and Vibed's sandbox itself, because the sandbox has no chain of its own |
+| Fingerprint sign in, family warnings, lost phone move | Live. Tested in Chrome with a virtual fingerprint reader, not on many real phones |
+| Phone alerts, voice | Live. Encryption tested by decrypting it, delivery tested against a stand-in, voice with a stand-in for the phone's listener. iPhone needs Latch on the Home Screen first, and is not tested |
 | Regular bills by allowance, refund when a card does not load | Built and tested on a Solana runtime in memory. Not yet run on the live site |
 | The most a shop can take | What is on the card. That is the amount approved, or up to $5 more when the ask is small, because Vibed's smallest load is $5 |
 | Scam check | Looks for known warning signs, in English. It never says a message is safe |
@@ -111,11 +119,13 @@ npm test
 npm run dev
 ```
 
+No sign-up is needed to test: `/try` opens with a card ready.
+
 Keys go in `.dev.vars`. See `.env.example`. Latch makes its own devnet key on first start. It needs a little devnet SOL for fees, and `/api/status` shows its address.
 
 ## Tests
 
-35 on the lock rules. 9 on the Solana code, run on a real Solana runtime in memory. 24 end to end on the built Worker, including a failed freeze, a forged webhook, a card that does not load, Solana being down, and the secret word used while money is moving.
+41 on the lock rules. 9 on the Solana code, run on a real Solana runtime in memory. 4 on fingerprint sign in and alerts. 29 end to end on the built Worker, including a failed freeze, a forged webhook, a card that does not load, Solana being down, and the secret word used while money is moving.
 
 ## Credits
 

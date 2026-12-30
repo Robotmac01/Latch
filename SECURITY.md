@@ -11,13 +11,19 @@
 - The secret word is stored as a keyed hash. Webhooks are signature checked.
 - The family's wallet key never leaves their phone. It signs one exact amount, or one ceiling for bills. Changing either breaks the signature.
 - Latch's own devnet key can pay fees, mint test dollars, and use the bill allowance. It cannot take anything else from a family wallet.
-- A message in the scam check stays on the phone. In a shared link it sits after the `#`, so it does not reach the server.
+- A message in the scam check stays on the phone until it is shared. In a shared link it sits after the `#`, so it does not reach the server. Warning the family does send it, and the last eight are kept with the card.
+- Fingerprint sign in checks a one-time challenge, the site, the fingerprint and the signature. The saved cards and wallet are locked on the phone with a key only that fingerprint makes, where the browser supports it. Otherwise only the card links are saved, readable by the server, which has them anyway.
+- A lost phone move needs two people: the second person starts it, the card holder agrees after a wait. The old phone is told and can stop it. It never works during an alarm. The old link, alerts and Telegram end when it is done.
+- Alerts are encrypted to one phone and carry no key. The alarm is never sent to the card holder. Alerts only go to the known phone services.
 
 **Can still go wrong**
-- The wallet key is in browser storage. Clearing the browser loses it. Fine for test dollars, not for real money.
+- The wallet key is in browser storage. Clearing the browser loses it, unless it was saved with a fingerprint. Fine for test dollars, not for real money.
 - Latch's devnet key is stored in Cloudflare storage, which is not good enough for mainnet.
-- Anyone with the family link can say yes and change the rules. Losing it means making a new card.
+- Anyone with the family link can say yes and change the rules. Losing the phone means signing in with a fingerprint, or a move started by the second person. With neither, it means a new card.
 - The dashboard keeps family links in that phone's browser. Anyone using the phone can open it.
+- An alert shows the request on the lock screen, where others may see it.
+- Asking by voice uses the phone's own speech service, so the sound may go to Google or Apple.
+- If the second person and the card holder are both fooled, a dashboard can be moved to a stranger. The old phone has ten minutes or more to stop it.
 - Limits are checked before the card opens, not by the card itself.
 - If the trusted person is fooled too, Latch cannot help.
 - A one word secret could be guessed by someone who has the database.
@@ -30,4 +36,5 @@
 
 **Not checked**
 - Telegram and Vibed webhooks against the real services, until keys are added.
+- Alerts on real phones, and anything on an iPhone.
 - No outside review.

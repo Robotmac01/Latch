@@ -14,3 +14,13 @@ One Cloudflare Worker. Each family has one Durable Object holding its lock, both
 1. The word is found in her request.
 2. The card is frozen and held. No yes works until family marks her safe.
 3. Her screen shows the usual "Asked. Wait for a yes."
+
+**Lost phone**
+1. The second person says they spoke to family and starts the move. They get a new link, which shows nothing yet.
+2. The old phone gets an alert and can stop it.
+3. After the wait, Mum says yes on her screen. The new link works and the old one ends.
+
+**Coming back**
+1. The phone makes a key held behind the fingerprint. The server keeps only the public half.
+2. The phone locks its cards and wallet with that fingerprint and saves the locked copy.
+3. On another phone that shares the fingerprint, signing in brings the copy back and opens it there.

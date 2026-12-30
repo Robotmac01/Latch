@@ -31,7 +31,7 @@ export function check(app) {
     $("[href='/check']").onclick = e => { e.preventDefault(); history.pushState(0, "", "/check"); check(app); };
     return;
   }
-  app.innerHTML = `<div class="scam"><h1>Is this a scam?</h1><p class="sub">Paste the message. It stays on this phone.</p>
+  app.innerHTML = `<div class="scam"><h1>Is this a scam?</h1><p class="sub">Paste the message. It stays on this phone until you share it.</p>
     <form><textarea rows="6" maxlength="1200" aria-label="Message" placeholder="Paste or type the message here"></textarea><div class="row"><button class="btn go">Check it</button><button class="btn line" type="button" data-paste>Paste</button></div><div class="tries"><span>Or try one</span>${Object.keys(TRY).map(k => `<button type="button" data-try="${k}">${k}</button>`).join("")}</div></form>
     <section class="out" hidden aria-live="polite"></section>
     <aside class="next2"><h2>Still not sure? Ask family.</h2><p>They see the message, the warning signs, and two ready answers.</p>${families().length ? `<button class="btn lime" type="button" id="warn" hidden>Warn everyone on Latch</button>` : ""}<a class="btn sun go" id="ask" hidden target="_blank" rel="noopener">Ask family on WhatsApp</a><a class="btn line" href="/start">Set up a card for them</a></aside></div>`;
