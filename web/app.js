@@ -237,4 +237,7 @@ if (path === "/start") {
   draw(0); if (!calm && scrollY < 40) next = setTimeout(play, 900);
   if (location.hash) $(location.hash)?.scrollIntoView();
 }
-let L = 0; $("#mark").onclick = e => { L ^= 1; e.currentTarget.style.setProperty("--l", L); clunk(!L); };
+// The bolt locks the name when the footer comes into view. A tap opens and locks it.
+const mark = $("#mark"); let L = 0; const bolt = l => mark.style.setProperty("--l", L = l);
+new IntersectionObserver(e => bolt(+e[0].isIntersecting), { threshold: .55 }).observe(mark);
+mark.onclick = () => { bolt(1 - L); clunk(!L); };

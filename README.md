@@ -113,4 +113,4 @@ Keys go in `.dev.vars`. See `.env.example`.
 
 ## Credits
 
-Look and landing layout: PlasmaOne template (21st.dev, Apache 2.0), rebuilt without React, with its rocks photo. Relay "Cards and spending controls" (21st.dev): fold timing used, with our own card faces. Dashboard layouts: shadcn/ui (MIT), Tremor (Apache 2.0), rewritten without React. Button, wallet and receipt looks after Tactile 3D Button, Glass Wallet Card and Receipt Checkout (21st.dev), matched from previews, code is ours. Photos: Unsplash, by Akshika Singh, Jan Tinneberg and Lorna Abwonji. Fonts: Gabarito, Hanken Grotesk. Code written with Claude. MIT license.
+Layout after PlasmaOne, a free template (21st.dev, Apache 2.0), rebuilt without React, with its rocks photo. Relay "Cards and spending controls" (21st.dev): fold timing used, with our own card faces. Dashboard layouts: shadcn/ui (MIT), Tremor (Apache 2.0), rewritten without React. Button, wallet and receipt looks after Tactile 3D Button, Glass Wallet Card and Receipt Checkout (21st.dev), matched from previews, code is ours. Cloth photo on the cards: Unsplash. Font: DM Sans. Code written with Claude. MIT license.
