@@ -6,6 +6,7 @@ import html from "./index.txt";
 import css from "./style.txt";
 import js from "./app.txt";
 import shared from "./shared.txt";
+import noble from "./noble.txt";
 
 const rnd = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, "0")).join("");
 const json = (o, status = 200) => Response.json(o, { status, headers: { "cache-control": "no-store" } });
@@ -360,6 +361,7 @@ export default {
     const u = new URL(req.url), p = u.pathname, hub = env.HUB.get(env.HUB.idFromName("hub"));
     const circle = id => env.CIRCLE.get(env.CIRCLE.idFromName(id));
     if (p === "/style.css") return file(css, "text/css");
+    if (p === "/noble.js") return file(noble, "text/javascript");
     if (p === "/shared.js") return file(shared, "text/javascript");
     if (p === "/app.js") return file(js, "text/javascript");
     if (p === "/api/status") return json({ card: env.VIBED_KEY ? (env.VIBED_KEY.startsWith("vbd_test_") ? "vibed-test" : "live-key-not-used") : "none", telegram: await hub.bot().catch(() => null), codes: !!env.VIBED_WEBHOOK_SECRET, checks: (await hub.look("checks")) || 0, solana: { net: "devnet", ...(await env.HUB.get(env.HUB.idFromName("sol")).sol("info")) } });
