@@ -12,7 +12,7 @@ const rnd = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toStr
 const json = (o, status = 200) => Response.json(o, { status, headers: { "cache-control": "no-store" } });
 const SEC = {
   "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-frame-options": "DENY",
-  "content-security-policy": "default-src 'self'; img-src 'self' data: https://images.unsplash.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' https://cdn.jsdelivr.net; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+  "content-security-policy": "default-src 'self'; img-src 'self' data: https://images.unsplash.com https://res.cloudinary.com/dgqd54pbl/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' https://cdn.jsdelivr.net; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"
 };
 const file = (b, type) => new Response(b, { headers: { "content-type": type + ";charset=utf-8", "cache-control": "no-cache", ...SEC } });
 const tg = (env, m, body) => fetch(`${env.TG_URL || "https://api.telegram.org"}/bot${env.TG_TOKEN}/${m}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json());

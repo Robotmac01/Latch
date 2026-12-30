@@ -43,5 +43,6 @@ export function check(app) {
     out.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   app.querySelectorAll("[data-try]").forEach(b => b.onclick = () => { box.value = TRY[b.dataset.try]; f.requestSubmit(); });
+  try { const m = sessionStorage["latch.msg"]; if (m) { delete sessionStorage["latch.msg"]; box.value = m; f.requestSubmit(); } } catch {}
   $("[data-paste]").onclick = async () => { try { box.value = (await navigator.clipboard.readText()).slice(0, 1200); f.requestSubmit(); } catch { box.focus(); } };
 }

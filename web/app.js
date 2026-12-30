@@ -7,6 +7,7 @@ const $ = (s, el = document) => el.querySelector(s);
 const esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const path = location.pathname, app = $("#app"), home = $("#home");
 
+const clamp = x => Math.max(0, Math.min(1, x));
 // Metal on metal. Made in the browser, no sound files.
 let ac;
 function clunk(open) {
@@ -96,7 +97,7 @@ function pane(el, id, role, key, test, on = {}) {
     const state = open ? t.sOpen : v.lock === "locking" ? (v.card && !v.card.ready ? "Making the card" : "Locking") : v.lock === "opening" ? "Opening" : t.sLocked;
     el.classList.toggle("huge", big && !kin);
     el.innerHTML = `<div class="top"><span>${esc(fam ? v.family : kin ? v.backup : v.parent)}'s phone</span><span>${state}</span></div>
-      <div class="vc ${folded ? "open" : ""}"><div class="bank-card ${fam ? "orange" : kin ? "metal" : "travel"}"><em>Vibe</em><i class="chip"></i><b>${esc(v.parent)}'s card</b></div><div class="slip"><span>Open for one payment</span><span class="left"></span></div><div class="lid"><div class="bank-card green"><em>Vibe</em><i class="chip"></i><b>${LOCK}${v.card?.last4 ? "···· " + esc(v.card.last4) : "Locked"}</b></div></div></div>
+      <div class="vc ${folded ? "open" : ""}"><div class="bank-card ${fam ? "orange" : kin ? "metal" : "travel"}"><em>Vibe</em><i class="chip"></i><b>${esc(v.parent)}'s card</b></div><div class="slip"><span>Open for one payment</span><span class="left"></span></div><div class="lid"><div class="bank-card black"><em>Vibe</em><i class="chip"></i><b>${LOCK}${v.card?.last4 ? "···· " + esc(v.card.last4) : "Locked"}</b></div></div></div>
       <div class="side"><p class="state">${state}</p><p class="live note" aria-live="polite" hidden></p>${kin ? family(open, fam) : parent(open, t)}
       ${test && !fam ? `<div class="row"><button class="btn dark pay" data-n="${open && v.open || 5}">${open && v.open ? "Pay" : "Try to pay"} $${open && v.open || 5}</button>${open && v.open && v.card ? `<button class="btn dark pay" data-n="200">Shop tries $200</button>` : ""}</div>` : ""}<ul class="log">${logs()}</ul></div>`;
     const c = $(".vc", el);
@@ -196,22 +197,29 @@ if (path === "/start") {
   else show(`<h1>Family</h1><p>No cards on this phone yet.</p><div class="row"><a class="btn" href="/start">Set up a card</a><a class="btn dark" href="/try">Try one first</a></div>`);
 } else {
   home.hidden = false; document.body.classList.add("landing");
-  const hero = $(".hero");
-  slide($("#heroHold"), "Slide to open", h => { h.say("Open"); setTimeout(() => { clunk(false); h.reset(); }, 2600); }, p => hero.style.setProperty("--o", p));
-  const scan = () => { const s = signs($("#msg").value); $("#found").innerHTML = s.length ? s.map(x => `<li>${x}</li>`).join("") : `<li class="ok">No pressure found. Still ask.</li>`; };
-  $("#msg").oninput = scan; $("#scan").onsubmit = e => e.preventDefault(); scan();
-  // Relay's own timeline: three cards fold in turn, the last one lifts, the slips slide out.
-  // It plays by itself, follows the scroll with Relay's two second glide, and answers a tap.
+  // Slide, or use the switch: the same black card drops and hers appears.
+  const demo = $("#demo"), pick = document.querySelectorAll(".pick button"); let hold, timer2;
+  const turn = open => { clearTimeout(timer2); demo.classList.toggle("open", open); pick.forEach((b, i) => { const on = !!i === open; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); if (!open) { hold?.reset(); hold = null; } };
+  slide($("#heroHold"), "Slide to say yes", h => { hold = h; h.say("Open for one payment"); turn(true); timer2 = setTimeout(() => { clunk(false); turn(false); }, 4200); });
+  pick.forEach((b, i) => b.onclick = () => { if (demo.classList.contains("open") !== !!i) { clunk(!!i); turn(!!i); } });
+  const scan = () => { const s = signs($("#msg").value); $("#found").innerHTML = s.length ? s.slice(0, 5).map(x => `<li>${x}</li>`).join("") : `<li class="ok">No pressure found. Still ask.</li>`; };
+  $("#msg").oninput = scan; $("#msg").onfocus = e => e.target.select(); scan();
+  $("#scan").onsubmit = e => { e.preventDefault(); try { sessionStorage["latch.msg"] = $("#msg").value; } catch {} location.href = "/check"; };
+  // The black card tilts and catches light under a pointer. The rocks drift a little.
+  if (matchMedia("(hover:hover) and (prefers-reduced-motion:no-preference)").matches) {
+    addEventListener("mousemove", e => { const r = $(".rocks").style; r.setProperty("--rx", (.5 - e.clientX / innerWidth) * 7 + "px"); r.setProperty("--ry", (.5 - e.clientY / innerHeight) * 4 + "px"); }, { passive: true });
+    document.querySelectorAll(".graphic,#demo").forEach(g => { const s = g.style, t = $(".stack-space", g)?.style; g.onpointermove = e => { const b = g.getBoundingClientRect(), x = clamp((e.clientX - b.left) / b.width), y = clamp((e.clientY - b.top) / b.height); g.classList.add("lit"); s.setProperty("--x", x * 100 + "%"); s.setProperty("--y", y * 100 + "%"); t?.setProperty("--tx", (.5 - y) * 11 + "deg"); t?.setProperty("--ty", (x - .5) * 13 + "deg"); }; g.onpointerleave = () => { g.classList.remove("lit"); t?.setProperty("--tx", "0deg"); t?.setProperty("--ty", "0deg"); }; });
+  }
+  // Three cards fold in turn, hers appears in colour, the slips slide out. Timing after Relay's cards.
+  // It plays by itself, follows the scroll, and answers a tap.
   const track = $(".track"), stack = $(".graphic"), layer = [1, 2, 3].map(i => $(".layer-" + i)), slips = track.querySelectorAll(".transaction");
-  const ease = x => x < .5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2, glide = x => 1 - (1 - x) ** 4, clamp = x => Math.max(0, Math.min(1, x));
+  const ease = x => x < .5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2, glide = x => 1 - (1 - x) ** 4;
   const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
   let at = 0, frame, next, plays = 0;
   const draw = p => {
     const time = 3.1 + p * 2.8; at = p;
     [3.75, 3.5, 3.25].forEach((start, i) => layer[i].style.transform = `translateZ(${i + 1}px) rotateX(${-90 * ease(clamp(time - start))}deg)`);
-    $(".card-carrier").style.transform = `translateY(${-30 - 20 * ease(clamp((time - 4.75) / .5))}%)`;
-    [4.75, 4.9].forEach((start, i) => slips[i].style.transform = `translateY(${-250 * (1 - clamp(time - start)) ** 2}%)`);
-    $(".scribble").style.setProperty("--k", ease(p));
+    [4.75, 4.9].forEach((start, i) => slips[i].style.transform = `translateY(${-330 * (1 - clamp(time - start)) ** 2}%)`);
   };
   const go = (to, ms, curve, done) => {
     const from = at, t0 = performance.now(); cancelAnimationFrame(frame); clearTimeout(next);
