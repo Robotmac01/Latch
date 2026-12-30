@@ -7,9 +7,22 @@ const mon = (m, o = { month: "short" }) => new Date(m + "-15T12:00:00Z").toLocal
 const hour = h => String(h).padStart(2, "0") + ":00";
 const ord = d => d + (d > 3 && d < 21 ? "th" : ["th", "st", "nd", "rd"][d % 10] || "th");
 
-export function board(el, id, send, qr) {
-  let v, tab = "rules", month, sig, link, timer;
-  el.innerHTML = `<div class="stats"></div><div class="card"><div class="tabs" role="tablist">${[["rules", "Rules"], ["bills", "Bills"], ["people", "People"], ["report", "Report"]].map(([k, n]) => `<button role="tab" data-tab="${k}">${n}</button>`).join("")}</div><div class="tab" role="tabpanel"></div></div><p class="toast" role="status" hidden></p>`;
+const I = Object.fromEntries(Object.entries({
+  home: "M4 11 12 4l8 7v9h-5v-6H9v6H4z", rules: "M4 7h9m5 0h2M4 17h2m5 0h9M15.5 4.5v5M8.5 14.5v5", bills: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6", people: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21c0-4 3-6 7-6s7 2 7 6M16 4a4 4 0 0 1 0 7M18 15c3 .6 4 3 4 6", report: "M5 21V11M12 21V4M19 21v-7",
+  paid: "m5 13 4 4L19 7", no: "M6 6l12 12M18 6 6 18", ask: "M4 5h16v11H9l-5 4z", key: "M14 10a4 4 0 1 0-4 4c.7 0 1.400-.2 2-.5L14 15h2v2h2v2h3v-3l-7-6z", lock: "M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3", dot: "M12 11v2", two: "M9 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM17 13a3 3 0 1 0 0-6M2 21c0-4 3-6 7-6s7 2 7 6M18 16c3 0 4 2 4 5", clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2", pass: "M4 12h14m-5-5 5 5-5 5", moon: "M20 14A8 8 0 1 1 10 4a7 7 0 0 0 10 10z", gauge: "M4 18a9 9 0 1 1 16 0M12 14l4-5"
+}).map(([k, d]) => [k, `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`]));
+const NAV = [["home", "Home"], ["rules", "Rules"], ["bills", "Bills"], ["people", "People"], ["report", "Report"]];
+const nav = () => NAV.map(([k, n]) => `<button data-tab="${k}">${I[k]}<span>${n}</span></button>`).join("");
+const kind = t => /secret word/.test(t) ? "no" : /^Paid/.test(t) ? "paid" : /^Declined|did not open/.test(t) ? "lock" : / asked: /.test(t) ? "ask" : /said yes|Regular bill/.test(t) ? "key" : /said no/.test(t) ? "no" : /[Ll]ocked/.test(t) ? "lock" : /Cooling/.test(t) ? "clock" : /rules/.test(t) ? "rules" : /regular bill/.test(t) ? "bills" : /person|removed/.test(t) ? "people" : "dot";
+
+export const shell = cards => `<div class="shell"><aside class="rail"><a class="logo" href="/"><i></i>latch</a><nav aria-label="Dashboard">${nav()}</nav><div class="mine"><small>Cards</small>${cards}</div></aside>
+  <div class="work"><header class="hi"><a class="logo" href="/"><i></i>latch</a><div><h1></h1><p></p></div><div class="mine">${cards}</div></header>
+  <section class="home"><div class="pane" id="A"></div><div class="stats"></div><div class="duo"><div class="card spend"></div><div class="card feed"></div></div></section><section class="tab" hidden></section></div>
+  <nav class="dock" aria-label="Dashboard">${nav()}</nav></div><p class="toast" role="status" hidden></p>`;
+
+export function board(el, id, send, qr, full) {
+  let v, tab = full ? "home" : "rules", asked, month, sig, link, timer;
+  if (!full) el.innerHTML = `<div class="stats"></div><div class="card"><div class="tabs">${NAV.slice(1).map(([k, n]) => `<button data-tab="${k}">${n}</button>`).join("")}</div><div class="tab"></div></div><p class="toast" role="status" hidden></p>`;
   const $ = s => el.querySelector(s), body = $(".tab");
   const toast = (t, bad) => { const n = $(".toast"); n.textContent = t; n.className = "toast" + (bad ? " bad" : ""); n.hidden = false; clearTimeout(timer); timer = setTimeout(() => n.hidden = true, 3500); };
   const set = rules => send({ t: "rules", rules });
@@ -18,14 +31,15 @@ export function board(el, id, send, qr) {
   const cap = (k, l, max, step) => { const c = v.rules[k], u = v.spent[k]; return `<div class="cap"><div class="between"><label for="${id}${k}">${l}</label><b data-v>${c ? usd(c) : "No limit"}</b></div><input id="${id}${k}" type="range" data-r="${k}" min="0" max="${max}" step="${step}" value="${c}">${c ? `<div class="bar"><i style="width:${Math.min(100, u / c * 100)}%"></i></div><small>${usd(u)} spent, ${usd(Math.max(0, c - u))} left</small>` : ""}</div>`; };
 
   const views = {
-    rules: () => `
-      <div class="opt"><div><h3>Two people for big amounts</h3><p>${v.backup ? `${esc(v.backup)} must say yes too.` : `<button class="txt" data-tab="people">Add a second person</button> to use this.`}</p></div>${seg("two", [[0, "Off"], [50, "$50"], [100, "$100"], [250, "$250"]])}</div>
-      <div class="opt"><div><h3>Cooling off</h3><p>If someone is on the phone with ${esc(v.parent)}, nobody can open the card.</p></div>${seg("cool", [[0, "Off"], [1, "1 min"], [10, "10 min"], [30, "30 min"]])}</div>
-      <div class="opt"><div><h3>If you don't answer</h3><p>${v.backup ? `Send the request to ${esc(v.backup)}.` : `<button class="txt" data-tab="people">Add a second person</button> to use this.`}</p></div>${seg("wait", [[0, "Never"], [1, "1 min"], [5, "5 min"], [15, "15 min"]])}</div>
-      <div class="opt"><div><h3>Quiet hours</h3><p>${v.backup ? "The card needs two people at night." : "Nobody can open the card at night."}</p></div><div class="night"><button class="sw" role="switch" aria-checked="${v.rules.quiet}" aria-label="Quiet hours" data-q></button>${v.rules.quiet ? hours("from", "From") + hours("to", "To") : ""}</div></div>
-      <div class="caps">${cap("day", "Daily limit", 500, 10)}${cap("month", "Monthly limit", 3000, 50)}</div>
-      <p class="fine">Limits stop the card from opening. A shop can still charge more than the amount you said yes to. You get a warning if one does.</p>`,
-    bills: () => `<p class="lead">Say yes once. ${esc(v.parent)} opens the card for it herself, once a month.</p>
+    rules: () => { const need = `<button class="txt" data-tab="people">Add a second person</button> to use this.`, B = esc(v.backup), P = esc(v.parent);
+      const opt = (i, h, p, c, off) => `<article class="opt${off ? " off" : ""}"><i class="ic">${I[i]}</i><h3>${h}</h3><p>${p}</p>${c}</article>`;
+      return `<div class="opts">
+      ${opt("two", "Two people for big amounts", v.backup ? `${B} must say yes too.` : need, seg("two", [[0, "Off"], [50, "$50"], [100, "$100"], [250, "$250"]]), !v.backup)}
+      ${opt("clock", "Cooling off", `Someone on the phone with ${P}? Nobody can open the card.`, seg("cool", [[0, "Off"], [1, "1 min"], [10, "10 min"], [30, "30 min"]]))}
+      ${opt("pass", "If you don't answer", v.backup ? `Send the request to ${B}.` : need, seg("wait", [[0, "Never"], [1, "1 min"], [5, "5 min"], [15, "15 min"]]), !v.backup)}
+      ${opt("moon", "Quiet hours", v.backup ? "The card needs two people at night." : "Nobody can open the card at night.", `<div class="night"><button class="sw" role="switch" aria-checked="${v.rules.quiet}" aria-label="Quiet hours" data-q></button>${v.rules.quiet ? hours("from", "From") + hours("to", "To") : ""}</div>`)}
+      ${opt("gauge", "Limits", "They hold even after a yes.", `<div class="caps">${cap("day", "Daily", 500, 10)}${cap("month", "Monthly", 3000, 50)}</div><p class="fine">Limits stop the card from opening. A shop can still charge more than you said yes to. You get a warning if one does.</p>`).replace('"opt"', '"opt wide"')}</div>`; },
+    bills: () => `${full ? "" : `<p class="lead">Say yes once. ${esc(v.parent)} opens the card for it herself, once a month.</p>`}
       ${v.bills.length ? `<ul class="items">${v.bills.map(b => `<li><div><b>${esc(b.what)}</b><small>From the ${ord(b.day)}, for five days${b.used === local(Date.now(), v.tz).month ? ". Used this month" : ""}</small></div><span class="badge">${usd(b.amount)}</span><button class="txt" data-drop="${b.id}" aria-label="Remove ${esc(b.what)}">Remove</button></li>`).join("")}</ul>` : `<p class="none">No regular bills yet.</p>`}
       <form class="bill"><label>Bill<input name="what" maxlength="40" placeholder="Light" required></label><label>Amount<input name="amount" inputmode="decimal" placeholder="14" required></label><label>Day<input name="day" type="number" min="1" max="28" value="${Math.min(28, local(Date.now(), v.tz).day)}" required></label><button class="btn">Add</button></form>`,
     people: () => `<ul class="items"><li><i class="av">${esc(v.family[0])}</i><div><b>${esc(v.family)}</b><small>Says yes. Sets the rules.</small></div></li>
@@ -39,32 +53,49 @@ export function board(el, id, send, qr) {
       const tot = months.map(m => sum(of(v.pays, m).filter(p => p.ok))), max = Math.max(...tot, 1), rows = of(v.pays, month), paid = rows.filter(p => p.ok), st = of(v.stops, month);
       const by = {}; for (const p of paid) by[p.what || p.where] = (by[p.what || p.where] || 0) + p.amount; const list = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 6), top = list[0]?.[1] || 1;
       const all = [...rows.map(p => ({ ...p, k: p.ok ? "Paid" : "Blocked" })), ...st.map(p => ({ ...p, k: "Stopped" }))].sort((a, b) => b.at - a.at).slice(0, 60);
-      return `<h2 class="ph">${esc(v.parent)}'s card, ${mon(month, { month: "long", year: "numeric" })}</h2><div class="hist">${months.map((m, i) => `<button data-m="${m}" aria-pressed="${m === month}" class="${m === month ? "on" : ""}" aria-label="${mon(m, { month: "long" })}, ${usd(tot[i])}"><em>${tot[i] ? usd(tot[i]) : ""}</em><i style="height:${Math.max(3, tot[i] / max * 100)}%"></i><span>${mon(m)}</span></button>`).join("")}</div>
+      return `<h2 class="ph">${esc(v.parent)}'s card, ${mon(month, { month: "long", year: "numeric" })}</h2><div class="hist">${months.map((m, i) => `<button data-mon="${m}" aria-pressed="${m === month}" class="${m === month ? "on" : ""}" aria-label="${mon(m, { month: "long" })}, ${usd(tot[i])}"><em>${tot[i] ? usd(tot[i]) : ""}</em><i style="height:${Math.max(3, tot[i] / max * 100)}%"></i><span>${mon(m)}</span></button>`).join("")}</div>
         <div class="trio"><div><small>Spent</small><b>${usd(sum(paid))}</b></div><div><small>Blocked by the lock</small><b>${rows.length - paid.length}</b></div><div><small>Risky, stopped</small><b>${st.length}</b></div></div>
         ${list.length ? `<div class="blist">${list.map(([n, a]) => `<div><span><i style="width:${Math.max(2, a / top * 100)}%"></i><b>${esc(n)}</b></span><em>${usd(a)}</em></div>`).join("")}</div>` : ""}
         ${all.length ? `<div class="scroll"><table><thead><tr><th>Date</th><th>What</th><th>Approved by</th><th></th><th>Amount</th></tr></thead><tbody>${all.map(p => `<tr><td>${new Date(p.at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</td><td>${esc(p.what || p.where)}</td><td>${esc(p.by || "")}</td><td><span class="badge ${p.k}">${p.k}</span></td><td>${usd(p.amount)}</td></tr>`).join("")}</tbody></table></div><div class="row noprint"><button class="btn" data-print>Print or save as PDF</button></div>` : `<p class="none">Nothing this month.</p>`}`;
     }
   };
 
+  // Fourteen days of spending, on the family's clock.
+  function days() {
+    const by = {}, out = []; for (const p of v.pays) if (p.ok) { const d = local(p.at, v.tz).date; by[d] = (by[d] || 0) + p.amount; }
+    for (let i = 13; i >= 0; i--) { const at = Date.now() - i * 864e5, d = local(at, v.tz).date; out.push([new Date(d + "T12:00:00Z"), by[d] || 0]); } return out;
+  }
   function draw() {
-    const kept = v.stops.reduce((a, x) => a + x.amount, 0), c = v.card;
-    $(".stats").innerHTML = [["Balance", c?.ready && c.balance !== undefined ? usd(c.balance) : "Not yet", c?.last4 ? `Card ending ${esc(c.last4)}` : "No card connected"], ["Spent this month", usd(v.spent.month), v.rules.month ? `of ${usd(v.rules.month)}` : `${usd(v.spent.day)} today`], ["Risky asks stopped", v.stops.length, "Had warning signs, and you said no"], ["Kept safe", usd(kept), "From those asks"]].map(([l, n, f], i) => `<div class="stat${i === 3 ? " lit" : ""}"><small>${l}</small><b>${n}</b><span>${f}</span></div>`).join("");
+    const kept = v.stops.reduce((a, x) => a + x.amount, 0), c = v.card, m = v.rules.month, left = c?.ready && c.balance !== undefined;
+    const stats = [["Balance", left ? usd(c.balance) : "None yet", c?.last4 ? `Card ending ${esc(c.last4)}` : "No card connected"], ["Spent this month", usd(v.spent.month), m ? `<span class="bar"><i style="width:${Math.min(100, v.spent.month / m * 100)}%"></i></span>of ${usd(m)}` : `${usd(v.spent.day)} today`], ["Risky asks stopped", v.stops.length, "You saw the signs and said no"], ["Kept safe", usd(kept), v.stops.length ? "From those asks" : "Nothing risky yet"]];
+    $(".stats").innerHTML = stats.map(([l, n, f], i) => `<div class="stat s${i}"><small>${l}</small><b>${n}</b><div>${f}</div></div>`).join("");
+    el.querySelectorAll("[data-tab]:not(.txt)").forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle("on", on); on ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"); if (b.dataset.tab === "home") b.classList.toggle("hot", !!v.ask || !!v.held); });
+    if (full) {
+      const h = local(Date.now(), v.tz).hour, home = tab === "home", T = { rules: ["Rules", `What ${v.parent}'s card can and can't do.`], bills: ["Regular bills", `Say yes once. ${v.parent} opens the card for it, once a month.`], people: ["People", "Who can ask, and who can say yes."], report: ["Report", "Every payment, and who agreed to it."] };
+      $(".hi h1").textContent = home ? `Good ${h < 12 ? "morning" : h < 17 ? "afternoon" : "evening"}, ${v.family}` : T[tab][0];
+      $(".hi p").textContent = home ? (v.held ? `${v.parent} needs you now.` : v.ask ? `${v.parent} is asking.` : v.lock === "open" ? `${v.parent}'s card is open.` : `${v.parent}'s card is locked.`) : T[tab][1];
+      $(".home").hidden = !home; body.hidden = home;
+      if (v.ask && !asked && !home) toast(`${v.parent} is asking. Go to Home.`); asked = !!v.ask;
+      const d = days(), max = Math.max(...d.map(x => x[1]), 1), sum = d.reduce((a, x) => a + x[1], 0);
+      $(".spend").innerHTML = `<div class="between"><h2>Last 14 days</h2><b>${usd(sum)}</b></div><div class="spark" role="img" aria-label="${usd(sum)} spent in 14 days">${d.map(([t, n], i) => `<div class="${n ? "has" : ""}${i === 13 ? " now" : ""}"><em>${n ? usd(n) : ""}</em><i style="height:${n ? Math.max(8, n / max * 100) : 4}%"></i><span>${i % 2 ? t.getUTCDate() : ""}</span></div>`).join("")}</div>${v.bills.length ? `<ul class="next">${v.bills.slice(0, 3).map(b => `<li><i class="ic">${I.bills}</i><b>${esc(b.what)}</b><small>${ord(b.day)}</small><span>${usd(b.amount)}</span></li>`).join("")}</ul>` : `<button class="txt" data-tab="bills">Add a regular bill</button>`}`;
+      $(".feed").innerHTML = `<h2>Activity</h2>${v.log.length ? `<ol>${v.log.slice(0, 8).map(l => { const k = kind(l.text); return `<li><i class="ic ${k}">${I[k]}</i><p>${esc(l.text)}</p><time>${new Date(l.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}</time></li>`; }).join("")}</ol>` : `<p class="none">Requests and payments show up here.</p>`}`;
+      if (home) return;
+    }
     const s = JSON.stringify([tab, month, link, v.backup, v.rules, v.bills, v.spent, v.pays.length, v.stops.length]);
-    el.querySelectorAll("[role=tab]").forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
     if (s === sig) return;
-    const held = document.activeElement, form = body.contains(held) && held.name && $("form") ? [held.name, ...[...$("form").elements].map(e => e.value)] : null, same = sig && JSON.parse(sig)[0] === tab;
+    const held = document.activeElement, form = body.contains(held) && held.name && $(".tab form") ? [held.name, ...[...$(".tab form").elements].map(e => e.value)] : null, same = sig && JSON.parse(sig)[0] === tab;
     sig = s; body.innerHTML = views[tab]();
-    if (form && same && $("form")) { [...$("form").elements].forEach((e, i) => { if (e.name) e.value = form[i + 1] ?? e.value; }); $(`[name=${form[0]}]`)?.focus(); }
+    if (form && same && $(".tab form")) { [...$(".tab form").elements].forEach((e, i) => { if (e.name) e.value = form[i + 1] ?? e.value; }); body.querySelector(`[name=${form[0]}]`)?.focus(); }
     if (link && tab === "people" && qr) qr($(".share .qr"), link);
   }
   el.addEventListener("click", e => {
     const b = e.target.closest("button"), d = b?.dataset; if (!b) return;
-    if (d.tab) { tab = d.tab; draw(); }
+    if (d.tab) { tab = d.tab; draw(); if (full) scrollTo(0, 0); }
     else if (d.k) set({ [d.k]: +d.n });
     else if ("q" in d) set({ quiet: !v.rules.quiet });
     else if (d.drop) send({ t: "dropbill", id: d.drop });
     else if ("dropb" in d) { link = null; send({ t: "dropbackup" }); }
-    else if (d.m) { month = d.m; draw(); }
+    else if (d.mon) { month = d.mon; draw(); }
     else if ("print" in d) print();
     else if ("share" in d) (navigator.share ? navigator.share({ title: `Latch for ${v.parent}`, url: link }) : navigator.clipboard.writeText(link).then(() => toast("Link copied"))).catch(() => {});
   });

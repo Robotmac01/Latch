@@ -1,5 +1,5 @@
 import { signs } from "../src/rules.js";
-import { board } from "./family.js";
+import { board, shell } from "./family.js";
 import { LANGS, say, speak } from "./words.js";
 const $ = (s, el = document) => el.querySelector(s);
 const esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -84,8 +84,8 @@ function pane(el, id, role, key, test, on = {}) {
     el.classList.toggle("huge", big && !kin);
     el.innerHTML = `<div class="top"><span>${esc(fam ? v.family : kin ? v.backup : v.parent)}'s phone</span><span>${state}</span></div>
       <div class="vc ${folded ? "open" : ""}"><div class="bank-card ${fam ? "orange" : kin ? "metal" : "travel"}"><em>Vibe</em><i class="chip"></i><b>${esc(v.parent)}'s card</b></div><div class="slip"><span>Open for one payment</span><span class="left"></span></div><div class="lid"><div class="bank-card green"><em>Vibe</em><i class="chip"></i><u></u><b>${v.card?.last4 ? "···· " + esc(v.card.last4) : "Locked"}</b></div></div></div>
-      <p class="live note" aria-live="polite" hidden></p>${kin ? family(open, fam) : parent(open, t)}
-      ${test && !fam ? `<div class="row"><button class="btn dark pay">Try to pay $5</button></div>` : ""}<ul class="log">${logs()}</ul>`;
+      <div class="side"><p class="state">${state}</p><p class="live note" aria-live="polite" hidden></p>${kin ? family(open, fam) : parent(open, t)}
+      ${test && !fam ? `<div class="row"><button class="btn dark pay">Try to pay $5</button></div>` : ""}<ul class="log">${logs()}</ul></div>`;
     const c = $(".vc", el);
     if (folded !== open) { folded = open; c.offsetWidth; requestAnimationFrame(() => c.classList.toggle("open", open)); }
     if (L) note(...L);
@@ -133,15 +133,15 @@ async function qr(el, text) { try { const { renderSVG } = await import("https://
 const cards = () => mem.get("cards", []);
 const keepCard = (id, key, name) => { const l = cards().filter(c => c.id !== id); mem.set("cards", [{ id, key, name }, ...l].slice(0, 12)); };
 function dashboard(id, key) {
-  const list = cards();
-  show(`<div class="dash"><header class="between"><h1>Family</h1><a class="btn small" href="/start">Add a card</a></header><nav class="chips" aria-label="Cards"></nav><div class="cols"><div class="pane" id="A"></div><div id="D"></div></div></div>`);
-  const chips = $(".chips"); chips.innerHTML = list.map(c => `<a href="/c/${c.id}#f.${c.key}" data-id="${c.id}" ${c.id === id ? `aria-current="page"` : ""}><span>${esc(c.name)}</span><small>Checking</small></a>`).join(""); chips.hidden = list.length < 2;
-  chips.onclick = e => { const a = e.target.closest("a"); if (a) { e.preventDefault(); location.href = a.href; } };
-  const state = (cid, x) => { const n = $(`[data-id="${cid}"] small`, chips); if (n) { n.textContent = x.gone ? "Gone" : x.v.held ? "Alarm" : x.v.ask ? "Asking" : x.v.lock === "open" ? "Open" : "Locked"; n.className = x.v?.held || x.v?.ask ? "hot" : ""; } };
+  if (!cards().some(c => c.id === id)) keepCard(id, key, "Card");
+  const list = cards(), root = document.body; root.classList.add("bare");
+  show(shell(list.map(c => `<a href="/c/${c.id}#f.${c.key}" data-id="${c.id}" ${c.id === id ? `aria-current="true"` : ""}><i class="mini"></i><span>${esc(c.name)}</span><small></small></a>`).join("") + `<a class="new" href="/start"><i class="mini">+</i><span>Add a card</span></a>`));
+  root.onclick = e => { const a = e.target.closest(".mine a[data-id]"); if (a) { e.preventDefault(); if (a.dataset.id !== id) { history.pushState(0, "", a.href); location.reload(); } } };
+  const state = (cid, x) => { app.querySelectorAll(`[data-id="${cid}"] small`).forEach(n => { n.textContent = x.gone ? "Gone" : x.v.held ? "Alarm" : x.v.ask ? "Asking" : x.v.lock === "open" ? "Open" : "Locked"; n.className = x.v?.held || x.v?.ask ? "hot" : ""; if (x.v) n.previousElementSibling.textContent = x.v.parent; }); };
   const look = () => document.hidden || list.forEach(c => c.id !== id && fetch("/api/c/" + c.id, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: c.key }) }).then(r => r.json()).then(x => state(c.id, x)).catch(() => {}));
   if (list.length > 1) { look(); setInterval(look, 5000); }
   let b; const send = pane($("#A"), id, "family", key, false, { view: v => { if (cards().find(c => c.id === id)?.name !== v.parent) keepCard(id, key, v.parent); b.see(v); state(id, { v }); }, reply: r => b.reply(r) });
-  b = board($("#D"), id, send, qr);
+  b = board(app, id, send, qr, true);
 }
 const show = h => { app.hidden = false; app.innerHTML = h; };
 
@@ -170,7 +170,7 @@ if (path === "/start") {
 } else if (path.startsWith("/c/")) {
   const [r, k] = location.hash.slice(1).split(".");
   if (r === "f") dashboard(path.slice(3), k || "");
-  else { show(`<div class="pane" id="A" style="margin:auto"><p>Connecting</p></div>`); pane($("#A"), path.slice(3), r === "b" ? "backup" : "parent", k || "", false); }
+  else { document.body.classList.add("nofoot"); show(`<div class="pane" id="A" style="margin:auto"><p>Connecting</p></div>`); pane($("#A"), path.slice(3), r === "b" ? "backup" : "parent", k || "", false); }
 } else if (path === "/family") {
   const c = cards()[0];
   if (c) dashboard(c.id, c.key);
