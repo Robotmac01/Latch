@@ -1,0 +1,55 @@
+// Runs the built Worker against stand-ins for Vibed and Telegram. Used only in tests.
+import { createServer } from "node:http";
+import { createHmac } from "node:crypto";
+import { spawn } from "node:child_process";
+import { mkdtempSync } from "node:fs";
+import assert from "node:assert/strict";
+const calls = [], cards = {}, sent = []; let failFreeze = 0;
+createServer((q, r) => { let b = ""; q.on("data", d => b += d).on("end", () => {
+  const j = b ? JSON.parse(b) : {}, out = (o, c = 200) => { r.writeHead(c, { "content-type": "application/json" }); r.end(JSON.stringify(o)); };
+  if (q.url.startsWith("/bot")) { const m = q.url.split("/").pop(); sent.push([m, j]); return out(m === "getMe" ? { ok: true, result: { username: "latch_test_bot" } } : { ok: true }); }
+  calls.push(q.method + " " + q.url);
+  if (q.url === "/cards") { cards.c1 = { id: "c1", last4: "4242", balance_usd: 0, frozen: false }; return out({ card: cards.c1 }); }
+  const [, , id, op] = q.url.split("/"), c = cards[q.url.includes("sandbox") ? q.url.split("/")[3] : id];
+  if (/topup$/.test(q.url)) { c.balance_usd += j.amount; return out({ status: "processing" }); }
+  if (/unfreeze$/.test(q.url)) { c.frozen = false; return out({ status: "active" }); }
+  if (/freeze$/.test(q.url)) { if (failFreeze-- > 0) return out({ error: "busy" }, 503); c.frozen = true; return out({ status: "frozen" }); }
+  if (/transactions$/.test(q.url)) { if (!c.frozen) c.balance_usd -= j.amount_usd; return out(c.frozen ? { status: "declined", decline_reason: "card frozen" } : { status: "approved" }); }
+  out(c || {});
+}); }).listen(8799);
+const w = spawn("npx", ["wrangler", "dev", "--port", "8798", "--persist-to", mkdtempSync("/tmp/latch-"), "--var", "VIBED_KEY:vbd_test_x", "VIBED_URL:http://127.0.0.1:8799", "VIBED_WEBHOOK_SECRET:s3", "TG_TOKEN:t0k", "TG_URL:http://127.0.0.1:8799"], { stdio: "pipe", detached: true });
+let logs = ""; w.stdout.on("data", d => logs += d); w.stderr.on("data", d => logs += d);
+const U = "http://127.0.0.1:8798", wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (f, what, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(60)) { const x = await f(); if (x) return x; } throw new Error("Timed out: " + what); };
+const ok = t => console.log("ok  " + t);
+try {
+  await until(() => fetch(U).then(r => r.ok).catch(() => 0), "server", 60000);
+  const c = await (await fetch(U + "/api/new", { method: "POST", body: JSON.stringify({ parent: "Mum", family: "Ada", word: "Kettle", mins: 1 }) })).json();
+  const join = key => { const s = new WebSocket(`ws://127.0.0.1:8798/ws/${c.id}`), o = { r: [], send: m => s.send(JSON.stringify(m)) }; s.onopen = () => o.send({ t: "hi", key }); s.onmessage = e => { const m = JSON.parse(e.data); if (m.v) o.v = m.v; if (m.r) o.r.push(m.r); if (m.gone) o.gone = 1; }; return o; };
+  const bad = join("0".repeat(32)); await until(() => bad.gone, "wrong key refused"); ok("a wrong key gets nothing");
+  const mum = join(c.parent), ada = join(c.family);
+  await until(() => mum.v?.lock === "locked" && mum.v.card.ready, "card made and locked"); assert.ok(cards.c1.frozen); ok("card is made, loaded and frozen before anyone uses it");
+  const http = (key, m) => fetch(`${U}/api/c/${c.id}`, { method: "POST", body: JSON.stringify({ key, m }) }).then(r => r.json());
+  assert.ok((await http("0".repeat(32))).gone); assert.ok((await http(c.parent, { t: "yes", id: "x" })).r.error); assert.equal((await http(c.family)).v.role, "family"); ok("works, with the same rules, when live connections are blocked");
+  const pay = async () => { const n = mum.r.length; mum.send({ t: "pay", amount: 5 }); return until(() => mum.r[n], "pay"); };
+  assert.equal((await pay()).ok, false); ok("paying while locked is declined by the card");
+  mum.send({ t: "yes", id: "x" }); await until(() => mum.r.some(r => r.t === "yes" && r.error), "refused"); ok("she cannot say yes to herself");
+  mum.send({ t: "ask", what: "Light bill", amount: 5, onCall: true }); await until(() => ada.v.ask, "ask");
+  assert.equal(ada.v.ask.signs.length, 1); assert.equal(mum.v.ask.signs, undefined); ok("the warning reaches family only");
+  ada.send({ t: "yes", id: ada.v.ask.id }); await until(() => mum.v.lock === "open", "open"); assert.equal(cards.c1.frozen, false); ok("yes unfreezes the card on both screens");
+  failFreeze = 1; assert.equal((await pay()).ok, true); await until(() => mum.v.lock === "locked", "relock"); assert.ok(cards.c1.frozen); ok("one payment, then locked again, even when the first freeze fails");
+  assert.equal((await pay()).ok, false); ok("the second payment is declined");
+  mum.send({ t: "ask", what: "Money for the kettle" }); await until(() => ada.v.held, "alarm");
+  assert.ok(!JSON.stringify(mum.v).match(/held|secret/)); ada.send({ t: "yes", id: ada.v.ask.id }); await until(() => ada.r.some(r => r.t === "yes" && r.error), "held"); ok("secret word: alarm for family, normal screen for her, no yes possible");
+  ada.send({ t: "safe" }); await until(() => !ada.v.held, "safe");
+  const ev = JSON.stringify({ type: "card.otp", data: { card_id: "c1", code: "419027" } }), hook = sig => fetch(U + "/hook/vibed", { method: "POST", body: ev, headers: { "x-vibed-signature": sig } });
+  assert.equal((await hook("00")).status, 401); await hook(createHmac("sha256", "s3").update(ev).digest("hex")); await until(() => ada.v.code === "419027", "code"); assert.ok(!JSON.stringify(mum.v).includes("419027")); ok("signed codes reach family only, forged ones are refused");
+  await fetch(U + "/api/status"); const sec = sent.find(x => x[0] === "setWebhook")[1].secret_token, tg = b => fetch(U + "/hook/telegram", { method: "POST", body: JSON.stringify(b), headers: { "x-telegram-bot-api-secret-token": sec } });
+  const say = (id, text) => tg({ message: { chat: { id }, text, message_id: 1 } }), tap = (id, data) => tg({ callback_query: { id: "1", data, message: { chat: { id } } } });
+  await say(1, `/start ${c.id}_${c.parent}`); await say(2, `/start ${c.id}_${c.family}`); await say(1, "Shoes $12"); await tap(1, "call:0");
+  const m = await until(() => sent.find(x => x[1].chat_id === 2 && x[1].reply_markup), "Telegram ask"); await tap(2, m[1].reply_markup.inline_keyboard[0][0].callback_data);
+  await until(() => mum.v.lock === "open", "Telegram yes"); ok("ask and answer work in Telegram");
+  if (process.argv[2] === "--time") { await until(() => mum.v.lock === "locked", "timer", 70000); ok("locks by itself after 1 minute"); }
+  console.log("all good");
+} catch (e) { console.error(e, logs.slice(-1500)); process.exitCode = 1; }
+finally { try { process.kill(-w.pid); } catch {} process.exit(); }

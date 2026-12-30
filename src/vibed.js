@@ -1,0 +1,37 @@
+// Vibed Cards API. https://vibed.cards/developers/docs
+export function vibed(env) {
+  if (!env.VIBED_KEY) return null;
+  const base = env.VIBED_URL || "https://vibed.cards/api/v1";
+  const call = async (method, path, body, idem) => {
+    const r = await fetch(base + path, {
+      method, headers: { authorization: `Bearer ${env.VIBED_KEY}`, "content-type": "application/json", ...(idem ? { "idempotency-key": idem } : {}) },
+      body: body ? JSON.stringify(body) : undefined
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j?.error?.message || j?.message || (typeof j?.error === "string" ? j.error : `Vibed answered ${r.status}`)), { status: r.status });
+    return j;
+  };
+  return {
+    test: env.VIBED_KEY.startsWith("vbd_test_"),
+    issue: (ref, name) => call("POST", "/cards", { type: "online", email: `${ref}@latch.card`, name, client_ref: ref }, ref + "-issue"),
+    topup: (id, amount, ref) => call("POST", `/cards/${id}/topup`, { amount }, ref + "-topup"),
+    activate: id => call("POST", `/sandbox/cards/${id}/activate`),
+    get: id => call("GET", `/cards/${id}`),
+    freeze: id => call("POST", `/cards/${id}/freeze`),
+    unfreeze: id => call("POST", `/cards/${id}/unfreeze`),
+    buy: (id, amount_usd, merchant) => call("POST", `/sandbox/cards/${id}/transactions`, { amount_usd, merchant, outcome: "approved" }),
+    history: id => call("GET", `/cards/${id}/transactions`),
+    checkout: (card_id, amount_usd, client_ref) => call("POST", "/payments", { type: "topup", card_id, amount_usd, client_ref })
+  };
+}
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+export async function hmac(secret, text) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(text)));
+}
+export function same(a, b) {
+  a = String(a || ""); b = String(b || "");
+  let d = a.length ^ b.length;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i % (b.length || 1));
+  return d === 0;
+}

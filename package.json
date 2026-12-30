@@ -1,0 +1,13 @@
+{
+  "name": "latch",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test test/rules.test.js && node test/e2e.mjs",
+    "dev": "npm run build && wrangler dev",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "devDependencies": { "esbuild": "^0.25.0", "wrangler": "^4.0.0" }
+}

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Latch. Mum's card asks you first.</title>
+<meta name="description" content="A virtual card that stays locked until someone she trusts says yes.">
+<meta name="theme-color" content="#7c2416">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23a3341f'/%3E%3Crect x='5' y='13' width='22' height='6' rx='3' fill='%23f6d998'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gabarito:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="nav"><a class="logo" href="/"><i></i>latch</a><nav><a href="/#how">How it works</a><a href="/try">Test it</a><a class="btn small" href="/start">Set up</a></nav></header>
+<main id="app" hidden></main>
+<div id="home" hidden>
+<section class="hero">
+  <div class="door shut"></div><div class="door ajar"></div>
+  <div class="in">
+    <h1>Mum's card asks you first.</h1>
+    <p>It stays locked. She asks. You hold to say yes.</p>
+    <div class="row"><a class="btn" href="/start">Set up a card</a><a class="btn ghost" href="/try">Try to break it</a></div>
+    <div id="heroHold"></div>
+  </div>
+</section>
+
+<section class="fold" id="how"><div class="stick">
+  <div class="copy"><h2>Locked until you say yes.</h2><p>One yes opens it for one payment. Then it locks again.</p><a class="link" href="/start">Set up a card</a></div>
+  <div class="stack" aria-hidden="true">
+    <div class="fc f1"><b>latch</b><span>Mum</span></div><div class="fc f2"><b>latch</b><span>Dad</span></div><div class="fc f3"><b>latch</b><span>Grandma</span></div>
+    <ul class="asks"><li><em>Example</em>TV subscription<b>You said yes</b></li><li><em>Example</em>Customs fee, urgent<b class="n">You said no</b></li></ul>
+  </div>
+</div></section>
+
+<section class="grid">
+  <h2>Scammers rush her. Latch slows them down.</h2>
+  <div class="cells">
+    <article class="cell wide"><div class="pic p1"><form id="scan"><label for="msg">Paste any message she got</label><textarea id="msg" rows="4" maxlength="600">This is your bank officer. Your account is blocked. Send the OTP right now and don't tell anyone.</textarea><ul id="found"></ul></form></div><h3>Spot the pressure</h3><p>Try your own message. It is checked on your phone and not sent.</p></article>
+    <article class="cell"><div class="pic p2"><div class="say">Money for the <u>kettle</u></div><div class="say you">Asked Ada. Wait for a yes.</div><div class="alarm">Secret word used. Card held.</div></div><h3>A secret word</h3><p>She types it. Her screen looks normal. You get the alarm.</p></article>
+    <article class="cell"><div class="pic p3"><div class="codes"><i>4</i><i>1</i><i>9</i><i>0</i><i>2</i><i>7</i></div><small>Shown to you, not to her</small></div><h3>Codes come to you</h3><p>She cannot read out a code she never gets here.</p></article>
+    <article class="cell wide"><div class="pic p4"><div class="q">Is someone on the phone telling you to pay?</div><div class="row"><span class="btn small">Yes</span><span class="btn small ghost">No</span></div></div><h3>One question before every ask</h3><p>Her answer is the first thing you see.</p></article>
+  </div>
+</section>
+
+<section class="mum"><div class="in"><h2>She keeps the card. You keep the key.</h2>
+  <ol><li><b>Set it up</b>Two names and a secret word.</li><li><b>Send her the link</b>Nothing to install.</li><li><b>Say yes or no</b>From wherever you are.</li></ol>
+  <a class="btn" href="/start">Set up a card</a></div></section>
+
+<section class="market"><div class="in"><h2>Don't trust us. Try to pay.</h2><p>Two phones, one card. Pay while it is locked, then say yes from the other phone.</p><a class="btn" href="/try">Start the test</a></div></section>
+</div>
+
+<footer>
+  <div class="ft"><p>Ask before you pay.</p><nav><a href="/start">Set up a card</a><a href="/try">Test it</a><a href="/#how">How it works</a></nav><nav><a href="https://x.com/metaversemavin" rel="noopener">X</a><a href="https://vibed.cards" rel="noopener">Cards by Vibed</a></nav></div>
+  <button class="mark" id="mark" aria-label="Lock the word latch"><span class="bolt"></span><b>l</b><b>a</b><b>t</b><b>c</b><b>h</b></button>
+  <small>2026 Latch. Photos from Unsplash: Akshika Singh, Jan Tinneberg, Lorna Abwonji, Lisa Marie Theck, Fahd Aminu.</small>
+</footer>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
