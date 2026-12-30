@@ -101,7 +101,7 @@ Ada's phone --+    one lock per      +-- Telegram
 | Lock, timer, secret word, signs, two phones | Live |
 | Vibed test card | Live. Frozen, loaded, opened and charged through the sandbox |
 | Pay on yes | Live on devnet. On 30 December 2026: locked card declined, $14 approved, $200 declined, $14 paid, locked again. Latch joins devnet and Vibed's sandbox itself, because the sandbox has no chain of its own |
-| Fingerprint sign in, family warnings, lost phone move | Live. Tested in Chrome with a virtual fingerprint reader, not on many real phones |
+| Fingerprint sign in, family warnings, lost phone move | Live. Tested in Chrome with a virtual fingerprint reader, not yet on a real phone |
 | Phone alerts, voice | Live. Encryption tested by decrypting it, delivery tested against a stand-in, voice with a stand-in for the phone's listener. iPhone needs Latch on the Home Screen first, and is not tested |
 | Regular bills by allowance, refund when a card does not load | Built and tested on a Solana runtime in memory. Not yet run on the live site |
 | The most a shop can take | What is on the card. That is the amount approved, or up to $5 more when the ask is small, because Vibed's smallest load is $5 |
