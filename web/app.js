@@ -67,6 +67,9 @@ function listen(b, t, lang, done, bad) {
   s.start();
 }
 
+// Latch, whose card it is, and Vibe.
+const FACE = n => `<em>Latch<small>${esc(n)}</small></em><i class="chip"></i><s>Vibe</s>`;
+
 // One person's live screen.
 function pane(el, id, role, key, test, on = {}) {
   let lang = mem.get("lang", "en"), big = mem.get("big", false), cooled;
@@ -109,7 +112,7 @@ function pane(el, id, role, key, test, on = {}) {
     const open = v.lock === "open", kin = role !== "parent", fam = role === "family", t = say(kin ? "en" : lang, v.family);
     if (was && was !== v.lock && (open || was === "open")) clunk(open);
     was = v.lock;
-    const s = JSON.stringify([v.lock, v.ask, v.held, v.code, v.card, v.mins, v.due, v.step, v.open, v.pay, v.warns, v.move && [v.move.ready, v.move.ready > Date.now() + skew], saw, asking, lang, big, v.ask?.cool > Date.now() + skew]);
+    const s = JSON.stringify([v.lock, v.ask, v.held, v.code, v.card, v.mins, v.due, v.step, v.open, v.pay, v.owner, v.warns, v.move && [v.move.ready, v.move.ready > Date.now() + skew], saw, asking, lang, big, v.ask?.cool > Date.now() + skew]);
     // The wallet is made the first time there is something to pay.
     if (kin && v.pay && !made && adds()) { made = true; me.then(pub => v.wallet?.pub === pub || send({ t: "wallet", pub })); }
     if (s === sig) return void ($(".log", el).innerHTML = logs());
@@ -118,7 +121,7 @@ function pane(el, id, role, key, test, on = {}) {
     const state = open ? t.sOpen : v.lock === "locking" ? (v.card && !v.card.ready ? "Making the card" : "Locking") : v.lock === "opening" ? "Opening" : t.sLocked;
     el.classList.toggle("huge", big && !kin);
     el.innerHTML = `<div class="top"><span>${esc(fam ? v.family : kin ? v.backup : v.parent)}'s phone</span><span>${state}</span></div>
-      <div class="vc ${folded ? "open" : ""}"><div class="bank-card ${fam ? "orange" : kin ? "metal" : "travel"}"><em>Vibe</em><i class="chip"></i><b>${esc(v.parent)}'s card</b></div><div class="slip"><span>Open for one payment</span><span class="left"></span></div><div class="lid"><div class="bank-card black"><em>Vibe</em><i class="chip"></i><b>${LOCK}${v.card?.last4 ? "···· " + esc(v.card.last4) : "Locked"}</b></div></div></div>
+      <div class="vc ${folded ? "open" : ""}"><div class="bank-card ${fam ? "orange" : kin ? "metal" : "travel"}">${FACE(v.owner)}<b>Open</b></div><div class="slip"><span>Open for one payment</span><span class="left"></span></div><div class="lid"><div class="bank-card black">${FACE(v.owner)}<b>${LOCK}${v.card?.last4 ? "···· " + esc(v.card.last4) : "Locked"}</b></div></div></div>
       <div class="side"><p class="state">${state}</p><p class="live note" aria-live="polite" hidden></p>${news()}${kin ? family(open, fam) : parent(open, t)}
       ${test && !fam ? `<div class="row"><button class="btn dark pay" data-n="${open && v.open || 5}">${open && v.open ? "Pay" : "Try to pay"} $${open && v.open || 5}</button>${open && v.open && v.card ? `<button class="btn dark pay" data-n="200">Shop tries $200</button>` : ""}</div>` : ""}<ul class="log">${logs()}</ul>${role !== "family" && !test ? phoneRow(kin) : ""}</div>`;
     const c = $(".vc", el);
@@ -200,13 +203,13 @@ function door(why) {
 }
 
 if (path === "/start") {
-  show(`<h1>Set up a virtual card</h1><p>For a parent, a grandparent, anyone you look after.</p><form class="pane"><label class="field">Their name<input name="parent" required placeholder="Mum, Dad, Grandma" maxlength="24"></label><label class="field">Your name<input name="family" placeholder="Ada" maxlength="24"></label><label class="field">Secret word<input name="word" maxlength="24" autocomplete="off" placeholder="One word they would never use" pattern="\\s*\\S+\\s*"></label><p class="note">Tell them the word in person. If they type it, the card is held and you get an alarm.</p><p class="err"></p><button class="btn">Make the card</button></form>`);
+  show(`<h1>Set up a virtual card</h1><p>For a parent, a grandparent, anyone you look after.</p><form class="pane"><label class="field">Name on the card<input name="owner" required placeholder="First and last name" maxlength="30" autocomplete="off" pattern="\\s*\\S+\\s+\\S.*" title="First and last name"></label><label class="field">What you call them<input name="parent" placeholder="Mum, Dad, Grandma" maxlength="24"></label><label class="field">Your name<input name="family" placeholder="Ada" maxlength="24"></label><label class="field">Secret word<input name="word" maxlength="24" autocomplete="off" placeholder="One word they would never use" pattern="\\s*\\S+\\s*"></label><p class="note">Tell them the word in person. If they type it, the card is held and you get an alarm.</p><p class="err"></p><button class="btn">Make the card</button></form>`);
   $("form").onsubmit = async e => {
     e.preventDefault(); const f = e.target, b = $("button", f); b.disabled = true;
-    const [c, st] = await Promise.all([make({ parent: f.parent.value, family: f.family.value, word: f.word.value }), fetch("/api/status").then(r => r.json())]).catch(() => [{ error: "No connection. Try again." }]);
+    const [c, st] = await Promise.all([make({ owner: f.owner.value, parent: f.parent.value || f.owner.value.trim().split(/\s+/)[0], family: f.family.value, word: f.word.value }), fetch("/api/status").then(r => r.json())]).catch(() => [{ error: "No connection. Try again." }]);
     if (c.error) { $(".err").textContent = c.error; b.disabled = false; return; }
-    keepCard(c.id, c.family, f.parent.value || "Mum");
-    const her = link(c, "parent"), you = link(c, "family"), n = f.parent.value || "Mum";
+    keepCard(c.id, c.family, f.parent.value || f.owner.value.trim().split(/\s+/)[0]);
+    const her = link(c, "parent"), you = link(c, "family"), n = f.parent.value || f.owner.value.trim().split(/\s+/)[0];
     show(`<h1>Two links. Don't mix them.</h1><p>Yours opens the card. Theirs can only ask.</p>${st.card === "none" ? `<p class="note">The card is not connected yet. You can test the lock.</p>` : ""}<div class="two"><div class="pane"><h2>For ${esc(n)}</h2><div class="qr"></div><button class="btn send">Send it to ${esc(n)}</button>${st.telegram ? `<a class="btn dark" href="https://t.me/${st.telegram}?start=${c.id}_${c.parent}">Their Telegram link</a>` : ""}</div><div class="pane"><h2>For you</h2><a class="btn" href="${you}">Open your dashboard</a>${st.telegram ? `<a class="btn dark" href="https://t.me/${st.telegram}?start=${c.id}_${c.family}">Answer in Telegram</a>` : ""}<div class="keep">${able ? `<p>Lose this phone and you lose the dashboard. Save it first.</p><button class="btn dark" id="save">${account() ? "Saved with your fingerprint" : "Save with my fingerprint"}</button><p class="err"></p>` : `<p>This phone remembers it. Keep the link somewhere safe too.</p><button class="btn dark" id="copy">Copy my link</button>`}</div></div></div>`);
     qr($(".qr"), her);
     if ($("#save")) $("#save").onclick = async e => { const b = e.target; if (account()) return; b.disabled = true; const r = await save(n); b.disabled = !r.error; b.textContent = r.error ? "Save with my fingerprint" : "Saved with your fingerprint"; $(".keep .err").textContent = r.error || ""; };
@@ -218,7 +221,7 @@ if (path === "/start") {
   show(`<h1>Try to break it</h1><p>Pay while it is locked. Then ask for $14, say yes on the other side, and let the shop try to take $200. The secret word here is kettle.</p><p class="note" id="st">Making a card</p><div class="two"><div class="pane" id="A"></div><div class="pane" id="B"></div></div><h2 class="mid">Ada's dashboard</h2><div id="D"></div><div class="pane" style="margin-top:22px"><h2>Use a second phone</h2><div class="qr"></div><p>Scan to be the one who says yes.</p></div>`);
   (async () => {
     let c; try { c = JSON.parse(sessionStorage.latch); } catch {}
-    const [n, st] = await Promise.all([c || make({ parent: "Mum", family: "Ada", word: "kettle", mins: 1, rules: { cool: 1, wait: 1 } }), fetch("/api/status").then(r => r.json())]);
+    const [n, st] = await Promise.all([c || make({ owner: "Grace Adeyemi", parent: "Mum", family: "Ada", word: "kettle", mins: 1, rules: { cool: 1, wait: 1 } }), fetch("/api/status").then(r => r.json())]);
     if (n.error) return $("#st").textContent = n.error;
     try { sessionStorage.latch = JSON.stringify(n); } catch {}
     $("#st").textContent = st.card === "vibed-test" ? "Vibed test card and Solana devnet. No real money." : "The card is not connected yet. This tests the lock only.";

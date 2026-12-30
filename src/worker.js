@@ -228,12 +228,12 @@ export class Circle extends DurableObject {
     await this.run({ t: "tick" });
   }
   async make() {
-    const v = vibed(this.env), { id, parent, card } = await this.get(), c = { ...card };
+    const v = vibed(this.env), { id, parent, owner, card } = await this.get(), c = { ...card };
     // Only the card part is written back, so an ask or an alarm that arrives meanwhile is kept.
     const keep = async () => { const n = await this.get(); n.card = { ...c }; await this.put(n); };
     try {
       if (c.step === "issue") {
-        const r = await v.issue(id, parent.name, c.gen), k = r.card || r;
+        const r = await v.issue(id, owner || parent.name, c.gen), k = r.card || r;
         if (!k.id) throw new Error("No card yet");
         Object.assign(c, { id: k.id, last4: k.last4, step: "topup" }); await keep();
         await this.env.HUB.get(this.env.HUB.idFromName("hub")).set("card:" + k.id, id);
@@ -441,7 +441,7 @@ export default {
       if (!(await hub.hit(req.headers.get("cf-connecting-ip") || "local"))) return json({ error: "Too many cards from here. Try again in an hour." }, 429);
       const b = await req.json().catch(() => ({})), name = (x, d) => String(x || d).replace(/[<>]/g, "").trim().slice(0, 24) || d;
       const id = rnd(5);
-      return json(await circle(id).create({ id, parent: name(b.parent, "Mum"), family: name(b.family, "Ada"), word: String(b.word || "").slice(0, 24), mins: Number(b.mins), tz: String(b.tz || ""), rules: b.rules && typeof b.rules === "object" ? b.rules : undefined }));
+      return json(await circle(id).create({ id, parent: name(b.parent, "Mum"), owner: String(b.owner || ""), family: name(b.family, "Ada"), word: String(b.word || "").slice(0, 24), mins: Number(b.mins), tz: String(b.tz || ""), rules: b.rules && typeof b.rules === "object" ? b.rules : undefined }));
     }
     const ws = p.match(/^\/ws\/([0-9a-f]{10})$/);
     if (ws) {

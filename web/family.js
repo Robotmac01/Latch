@@ -53,6 +53,7 @@ export function board(el, id, send, qr, full) {
       <form class="bill"><label>Bill<input name="what" maxlength="40" placeholder="Light" required></label><label>Amount<input name="amount" inputmode="decimal" placeholder="14" required></label><label>Day<input name="day" type="number" min="1" max="28" value="${Math.min(28, local(Date.now(), v.tz).day)}" required></label><button class="btn">Add</button></form>`,
     people: () => `<ul class="items"><li><i class="av">${esc(v.family[0])}</i><div><b>${esc(v.family)}</b><small>Says yes. Sets the rules.</small></div></li>
       ${v.backup ? `<li><i class="av two">${esc(v.backup[0])}</i><div><b>${esc(v.backup)}</b><small>Second yes. Answers when ${esc(v.family)} doesn't.</small></div><button class="rm" data-dropb>Remove</button></li>` : ""}<li><i class="av mum">${esc(v.parent[0])}</i><div><b>${esc(v.parent)}</b><small>Asks and pays. Can never say yes.</small></div></li></ul>
+      <form class="add" data-owner><label>Name on the card<input name="name" maxlength="30" placeholder="First and last name" value="${esc(/\s/.test(v.owner) ? v.owner : "")}" required></label><button class="btn">Save</button></form>
       ${link ? `<div class="share"><div class="qr"></div><div><b>${esc(v.backup)}'s link</b><p>Send it now. It is shown once.</p><div class="row"><button class="btn" data-share>Send it</button><a class="btn dark" target="_blank" href="${link}">Open it</a></div></div></div>`
         : `<form class="add"><label>${v.backup ? "Change the second person" : "Add a second person"}<input name="name" maxlength="24" placeholder="Brother, sister, friend" required></label><button class="btn">${v.backup ? "Change" : "Add"}</button></form>`}
       ${full ? `<h2 class="ph">This phone</h2><ul class="items phone">
@@ -128,6 +129,7 @@ export function board(el, id, send, qr, full) {
   el.addEventListener("input", e => { const r = e.target.dataset.r; if (r) e.target.closest(".cap").querySelector("[data-v]").textContent = +e.target.value ? usd(+e.target.value) : "No limit"; });
   el.addEventListener("change", e => { const { r, h } = e.target.dataset; if (r || h) set({ [r || h]: +e.target.value }); });
   el.addEventListener("submit", e => {
+    if ("owner" in e.target.dataset) { e.preventDefault(); return void send({ t: "owner", name: e.target.name.value }); }
     e.preventDefault(); const f = e.target, num = x => x.replace(/[^\d.]/g, "");
     if (f.classList.contains("bill")) { send({ t: "addbill", what: f.what.value, amount: num(f.amount.value), day: +f.day.value }); f.what.value = f.amount.value = ""; f.what.blur(); document.activeElement?.blur(); }
     else { send({ t: "backup", name: f.elements.name.value }); document.activeElement?.blur(); }

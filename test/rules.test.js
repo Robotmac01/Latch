@@ -146,3 +146,9 @@ test("a warning reaches the others, not the sender, and stops at six an hour", (
 test("spoken words become a name and an amount", () => {
   for (const [t, what, amount] of [["I want to pay the light bill, fourteen dollars", "The light bill", 14], ["twenty five dollars for bread and eggs", "Bread and eggs", 25], ["One hundred and twenty dollars for the fridge", "The fridge", 120], ["fuel", "Fuel", 0], ["Light bill is 14.50 dollars", "Light bill", 14.5]]) assert.deepEqual(heard(t), { what, amount });
 });
+
+test("the card carries a first and last name, and only family can change it", () => {
+  const s = fresh({ id: "x", parent: "Mum", family: "Ada", owner: "  Grace   <b>Adeyemi " }); assert.equal(view(s, "parent", T).owner, "Grace bAdeyemi");
+  assert.ok(act(s, { t: "owner", name: "Grace", by: "family" }, T).error); assert.equal(act(s, { t: "owner", name: "Grace Adeyemi", by: "family" }, T).s.owner, "Grace Adeyemi");
+  assert.ok(may.family.includes("owner") && !may.parent.includes("owner") && !may.backup.includes("owner")); assert.equal(view(base(), "family", T).owner, "Mum");
+});

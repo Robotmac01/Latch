@@ -32,6 +32,8 @@ export function heard(text) {
   const what = (m ? t.replace(m[0], " ") : t).replace(/^\s*(please|hello|hi)\b[\s,]*/i, "").replace(/^\s*(i|we)?\s*(want|need|would like|'d like)\s+(to\s+)?(pay|buy|send)?\s*(for|of)?\b/i, "").replace(/^\s*pay\s+(for\s+)?/i, "").replace(/\b(for|of|is|it's|that's|costs?|about)\s*[,.]?\s*$/i, "").replace(/\s+([,.])/g, "$1").replace(/^[\s,.]+|[\s,.]+$/g, "").replace(/^(for|of)\s+/i, "").replace(/\s+/g, " ");
   return { what: what ? what[0].toUpperCase() + what.slice(1, 140) : "", amount };
 }
+// The name printed on the card, first and last.
+export const full = n => String(n || "").replace(/[<>]/g, "").trim().replace(/\s+/g, " ").slice(0, 30);
 export const words = t => (t || "").toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 
 // Family rules. 0 means off.
@@ -39,7 +41,7 @@ export const RULES = { two: 100, cool: 10, wait: 5, day: 0, month: 0, quiet: fal
 const LIMIT = { two: 10000, cool: 60, wait: 60, day: 10000, month: 100000, from: 23, to: 23 };
 
 export const fresh = o => up({
-  id: o.id, parent: { name: o.parent }, family: { name: o.family }, mins: MINS.includes(o.mins) ? o.mins : 10, tz: zone(o.tz),
+  id: o.id, owner: full(o.owner), parent: { name: o.parent }, family: { name: o.family }, mins: MINS.includes(o.mins) ? o.mins : 10, tz: zone(o.tz),
   rules: clean(RULES, o.rules) || RULES, lock: "locked", until: 0, held: false, ask: null, code: null, card: null, log: [], asks: []
 });
 // Cards made before a feature existed get its default.
@@ -232,6 +234,10 @@ export function act(prev, a, now) {
     case "dropbackup":
       if (!s.backup) return no("Nobody to remove.");
       log(`${F} removed ${B}.`, "family"); s.backup = null; s.move = null; fx.push({ drop: "backup" }); if (s.ask) s.ask.yes = []; break;
+    case "owner": {
+      const n = full(a.name); if (!/\s/.test(n)) return no("Write their first name and last name.");
+      s.owner = n; log(`${F} set the name on the card.`, "family"); break;
+    }
     // Someone in the family got a scam message. Everyone sees it.
     case "warn": {
       const text = String(a.text || "").trim().slice(0, 600); if (!text) return no("There is no message to share.");
@@ -294,7 +300,7 @@ export function next(s, now) {
 // Who may do what. The parent can never open the card for anything the family has not agreed to.
 export const may = {
   parent: ["ask", "lock", "bill", "warn", "moveyes", "movestop"], backup: ["quote", "wallet", "yes", "no", "lock", "warn", "move", "movestop"],
-  family: ["quote", "wallet", "allow", "allowed", "yes", "no", "safe", "lock", "mins", "rules", "addbill", "dropbill", "backup", "dropbackup", "warn", "movestop"]
+  family: ["quote", "wallet", "allow", "allowed", "yes", "no", "safe", "lock", "mins", "rules", "addbill", "dropbill", "owner", "backup", "dropbackup", "warn", "movestop"]
 };
 
 // What each person sees. The parent's view never shows the alarm, the signs, the cooling off or the code.
@@ -302,7 +308,7 @@ export function view(state, role, now = Date.now()) {
   const s = up(state), kin = role !== "parent", fam = role === "family", a = s.ask;
   const two = needsTwo(s, now), mine = a && (fam || (role === "backup" && (two || a.sent || s.held)));
   return {
-    role, parent: s.parent.name, family: s.family.name, backup: s.backup?.name, mins: s.mins, lock: s.lock, until: s.until,
+    role, owner: s.owner || s.parent.name, parent: s.parent.name, family: s.family.name, backup: s.backup?.name, mins: s.mins, lock: s.lock, until: s.until,
     ask: !a ? null : !kin ? { what: a.what, amount: a.amount, at: a.at } : mine ? { id: a.id, what: a.what, amount: a.amount, at: a.at, signs: a.signs, two, yes: a.yes || [], cool: s.cool > now ? s.cool : 0 } : null,
     open: s.lock === "open" && s.now ? s.now.amount : undefined, step: kin ? s.step : undefined, pay: kin && !!s.card && s.rules.pay, wallet: kin ? s.wal[role] : undefined,
     held: kin ? s.held : undefined, code: fam && s.code ? s.code.v : undefined,
