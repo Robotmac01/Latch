@@ -146,17 +146,32 @@ if (path === "/start") {
   const scan = () => { const s = signs($("#msg").value); $("#found").innerHTML = s.length ? s.map(x => `<li>${x}</li>`).join("") : `<li class="ok">No pressure found. Still ask.</li>`; };
   $("#msg").oninput = scan; $("#scan").onsubmit = e => e.preventDefault(); scan();
   // Relay's own timeline: three cards fold in turn, the last one lifts, the slips slide out.
-  const track = $(".track"), layer = [1, 2, 3].map(i => $(".layer-" + i)), slips = track.querySelectorAll(".transaction");
-  const ease = x => x < .5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2, clamp = x => Math.max(0, Math.min(1, x));
-  const still = matchMedia("(prefers-reduced-motion:reduce)").matches;
-  const roll = () => {
-    const p = still ? 1 : clamp(-track.getBoundingClientRect().top / (track.offsetHeight - innerHeight)), time = 3.1 + p * 2.8;
+  // It plays by itself, follows the scroll with Relay's two second glide, and answers a tap.
+  const track = $(".track"), stack = $(".graphic"), layer = [1, 2, 3].map(i => $(".layer-" + i)), slips = track.querySelectorAll(".transaction");
+  const ease = x => x < .5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2, glide = x => 1 - (1 - x) ** 4, clamp = x => Math.max(0, Math.min(1, x));
+  const calm = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  let at = 0, frame, next, plays = 0;
+  const draw = p => {
+    const time = 3.1 + p * 2.8; at = p;
     [3.75, 3.5, 3.25].forEach((start, i) => layer[i].style.transform = `translateZ(${i + 1}px) rotateX(${-90 * ease(clamp(time - start))}deg)`);
     $(".card-carrier").style.transform = `translateY(${-30 - 20 * ease(clamp((time - 4.75) / .5))}%)`;
     [4.75, 4.9].forEach((start, i) => slips[i].style.transform = `translateY(${-250 * (1 - clamp(time - start)) ** 2}%)`);
     $(".scribble").style.setProperty("--k", ease(p));
   };
-  addEventListener("scroll", () => requestAnimationFrame(roll), { passive: true }); roll();
+  const go = (to, ms, curve, done) => {
+    const from = at, t0 = performance.now(); cancelAnimationFrame(frame); clearTimeout(next);
+    const tick = now => { const x = clamp((now - t0) / ms); draw(from + (to - from) * curve(x)); x < 1 ? frame = requestAnimationFrame(tick) : done?.(); };
+    frame = requestAnimationFrame(tick);
+  };
+  const play = () => go(1, 3600, x => x, () => next = setTimeout(() => go(0, 2200, ease, () => { if (++plays < 4) next = setTimeout(play, 1200); }), 2200));
+  const follow = () => {
+    const box = track.getBoundingClientRect(); if (box.bottom < 0) return;
+    const p = clamp(-box.top / (track.offsetHeight - innerHeight));
+    calm ? (cancelAnimationFrame(frame), draw(p)) : go(p, 2000, glide);
+  };
+  addEventListener("scroll", follow, { passive: true });
+  stack.onclick = () => go(at > .5 ? 0 : 1, 2600, ease);
+  draw(0); if (!calm && scrollY < 40) next = setTimeout(play, 900);
   if (location.hash) $(location.hash)?.scrollIntoView();
 }
 let L = 0; $("#mark").onclick = e => { L ^= 1; e.currentTarget.style.setProperty("--l", L); clunk(!L); };

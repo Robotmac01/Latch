@@ -18,7 +18,7 @@ a{color:inherit}ul,ol{list-style:none;padding:0}
 .row{display:flex;gap:12px 24px;flex-wrap:wrap;align-items:center}
 
 /* Relay, Cards and spending controls. Layout, sizes and fold timing kept. */
-.track{height:320vh}
+.track{height:280vh}.graphic{cursor:pointer}
 .cards-section{position:sticky;top:0;height:100vh;height:100svh;min-height:640px;overflow:hidden;background:var(--graph),var(--paper)}
 .section-layout{max-width:1340px;padding:0 64px;display:flex;justify-content:center;gap:48px;margin:auto;height:100%;position:relative}
 .copy-panel{width:440px;flex-shrink:0;position:relative;display:flex;align-items:center;justify-content:center}
@@ -114,4 +114,4 @@ textarea,input{width:100%;font:400 18px/1.4 "Hanken Grotesk",Arial,sans-serif;co
 .section-layout{flex-direction:column;align-items:center;justify-content:center;gap:0;padding:76px 24px 24px}.copy-panel{width:100%;max-width:440px}.copy{padding:0;border:0;align-items:center;text-align:center;gap:14px}.copy h1{font-size:42px}.copy .row{justify-content:center}
 .graphic{width:92%;max-width:500px;margin-top:4%}.scribble{display:none}.transaction{height:64px;gap:10px;font-size:16px}.transaction small{font-size:14px}.transaction>i{width:34px;height:34px;font-size:16px}
 .tiles,.two{grid-template-columns:1fr;gap:40px}.two{gap:18px}.merc{padding:64px 20px 80px}.merc h2{padding-bottom:30px}#found li{font-size:13px;padding:7px 12px}#scan{inset:10% 9% 0}.t2{aspect-ratio:1.12}.sheet{font-size:14px}.sheet span b{font-size:18px;padding:8px 12px}.tog{margin:12px 0 14px}.inner{padding:12px 0 30px 14px}.t4 table{font-size:14px}.t4 th,.t4 td{padding:11px 6px 11px 14px}.ft p{width:100%}.pane .btn{width:100%}.pane .row{flex-wrap:nowrap;gap:10px}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.track{height:auto}html{scroll-behavior:auto}}
+@media(prefers-reduced-motion:reduce){*:not(.lid,.lid *,.slip){animation:none!important;transition:none!important}html{scroll-behavior:auto}}
