@@ -3,7 +3,7 @@
 The card scammers can't rush. A virtual card for anyone you look after: a parent, a grandparent, a brother, a friend. It stays locked until someone they trust says yes.
 
 **Live:** https://latch.mobin-api.workers.dev
-**Video, 2 minutes:** [docs/latch-demo.mp4](docs/latch-demo.mp4)
+**Video, 2 minutes:** [docs/latch-demo.mp4](docs/latch-demo.mp4) · [watch on X](https://x.com/metaversemavin/status/2138374882715156947)
 **Track:** Cards, Vibed Hackathon
 
 ![The home page, with the card open for one $14 payment](docs/img/home.jpg)
