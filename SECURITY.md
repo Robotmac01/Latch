@@ -9,7 +9,6 @@
 - A second person can say yes or no. They cannot change rules.
 - An ask with no amount is treated as a big one.
 - The secret word is stored as a keyed hash. Webhooks are signature checked.
-
 - The family's wallet key never leaves their phone. It signs one exact amount, or one ceiling for bills. Changing either breaks the signature.
 - Latch's own devnet key can pay fees, mint test dollars, and use the bill allowance. It cannot take anything else from a family wallet.
 - A message in the scam check stays on the phone. In a shared link it sits after the `#`, so it does not reach the server.
@@ -23,6 +22,11 @@
 - If the trusted person is fooled too, Latch cannot help.
 - A one word secret could be guessed by someone who has the database.
 - The names and requests are stored in plain text on Cloudflare.
+
+**Checked**
+- Tests for abuse: a wrong key, her saying yes, a changed amount after signing, someone else's signature, a forged webhook, a failed freeze, Solana down, the secret word while money moves.
+- The judge steps in the README, on the live site, 30 December 2026.
+- No keys in the files or the git history.
 
 **Not checked**
 - Telegram and Vibed webhooks against the real services, until keys are added.

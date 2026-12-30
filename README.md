@@ -5,13 +5,15 @@ A virtual card for a parent that stays locked until someone they trust says yes.
 **Live:** https://latch.mobin-api.workers.dev
 **Track:** Cards, Vibed Hackathon
 
+![Mum's virtual card, open for one $14 payment](docs/img/home.jpg)
+
 ## Check it yourself
 
 | Claim | Where |
 | --- | --- |
 | A payment is blocked while the card is locked | https://latch.mobin-api.workers.dev/try |
 | She cannot say yes to herself | `test/rules.test.js`, `test/e2e.mjs` |
-| A yes moves real devnet money, and only what was asked | `/try`, ask for $14, say yes, press **Receipt** |
+| A yes moves money on Solana devnet, and only what was asked | $14 asked, card held $5, $9.45 moved ($9 and Vibed's fee): [receipt 1](https://explorer.solana.com/tx/2Uyn7dceYjcfRL1AREowwGygGo62Ws9PWCn5zzcmapDrHEcde4ehMbZaudtSfHwRCcMMpayxdqndUhFtk5GB6usc?cluster=devnet), [receipt 2](https://explorer.solana.com/tx/3sk7nxsBWFH8hLRQSDRCiCiUB6UCQib9R8XRW2vRQ7hLBEBFWpUJ81MN8xS2yBaZfYa2qShXfbbWxrHVjphAV5X2?cluster=devnet). Or make your own on `/try` |
 | A shop that tries $200 after a $14 yes is declined | `/try`, press **Shop tries $200** |
 | One yes is good for one payment | `/try`, then pay twice |
 | Anyone can check a message, no card needed | https://latch.mobin-api.workers.dev/check |
@@ -25,11 +27,14 @@ A virtual card for a parent that stays locked until someone they trust says yes.
 3. Slide to say yes on Ada's side. A tap does nothing. Open the Solana receipt.
 4. Press **Shop tries $200**. Declined. Press **Pay $14**. It works once, then locks.
 5. Ask for "money for the kettle". Compare the two screens.
-6. In Ada's dashboard, add a second person, then ask for $120.
+
+| The shop tries $200 | She uses the secret word |
+| --- | --- |
+| ![Vibed declines $200](docs/img/200-declined.jpg) | ![Her screen is normal, the family gets an alarm](docs/img/secret-word.jpg) |
 
 ## The problem
 
-Scammers win by rushing people. In Nigeria social engineering was 47 percent of bank fraud in 2025 (NIBSS). A card with an off switch held by someone calmer removes the rush. That needs a card whose freeze switch, payment codes and purchase events are available to software, which is what Vibed's Cards API provides.
+Scammers win by rushing people. In Nigeria social engineering was 47 percent of reported bank fraud cases in 2025 ([NIBSS figures](https://allafrica.com/stories/202601230595.html)). A card with an off switch held by someone calmer removes the rush. That needs a card whose freeze switch, payment codes and purchase events are available to software, which is what Vibed's Cards API provides.
 
 ## Features
 
@@ -88,8 +93,9 @@ Ada's phone --+    one lock per      +-- Telegram
 | Part | State |
 | --- | --- |
 | Lock, timer, secret word, signs, two phones | Live |
-| Vibed test card | Live. On 30 December 2026 a locked card was declined, one yes let one $5 test payment through, the next was declined |
-| Pay on yes | Built. Devnet money and Vibed's sandbox are joined by Latch, because Vibed's sandbox has no chain of its own |
+| Vibed test card | Live. Frozen, loaded, opened and charged through the sandbox |
+| Pay on yes | Live on devnet. On 30 December 2026: locked card declined, $14 approved, $200 declined, $14 paid, locked again. Latch joins devnet and Vibed's sandbox itself, because the sandbox has no chain of its own |
+| Regular bills by allowance, refund when a card does not load | Built and tested on a Solana runtime in memory. Not yet run on the live site |
 | The most a shop can take | What is on the card. That is the amount approved, or up to $5 more when the ask is small, because Vibed's smallest load is $5 |
 | Scam check | Looks for known warning signs, in English. It never says a message is safe |
 | Translations | Written with AI. Not yet checked by native speakers |
@@ -105,7 +111,7 @@ npm test
 npm run dev
 ```
 
-Keys go in `.dev.vars`. See `.env.example`.
+Keys go in `.dev.vars`. See `.env.example`. Latch makes its own devnet key on first start. It needs a little devnet SOL for fees, and `/api/status` shows its address.
 
 ## Tests
 

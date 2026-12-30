@@ -1,13 +1,29 @@
 # Submission
 
+Rules: https://vibed.cards/hackathon. Applications close 31 December. Building, submissions and voting end 7 January, end of day UTC. An entry can be changed until then.
+
+## Requirements
+
 | Requirement | Proof |
 | --- | --- |
-| Uses a Vibed white-label | `src/vibed.js` |
-| Built during the hackathon | Git history from 30 December 2026 |
-| Called a "virtual card" | Home page headline, set up page, README |
-| Use of Solana | A devnet transfer for every yes, `src/solana.js`, receipts in the dashboard |
 | Live product link | https://latch.mobin-api.workers.dev |
+| Uses a Vibed white-label | Cards API, every call in `src/vibed.js` |
+| Built during the hackathon | Git history starts 30 December 2026 |
+| Called a "virtual card" | Home page headline, every card face, set up page |
 
-**Still to do by a person**
-- Add the Vibed webhook secret and Telegram token
-- Submit the live link before 7 January, end of day UTC
+## What judges look at
+
+| Criterion | Answer |
+| --- | --- |
+| Real users and usage | None to claim yet. `/check` needs no card and no sign-up, so it can be shared today. `/api/status` counts the messages checked |
+| Product quality | 44 unit tests, 24 end to end. Works on a phone, with big text, reading aloud and five languages |
+| Use of Vibed | Without a card that software can freeze, load and open, there is no product |
+| Use of Solana | Every yes is one signed transfer for one exact amount. Receipts are in the README |
+| Originality | The person who pays cannot open the card, and a secret word raises a silent alarm |
+
+## Still to do by a person
+
+- Send the entry, then keep the link working until 7 January
+- Record the video in `DEMO-SCRIPT.md`
+- Have native speakers check Pidgin, Yoruba, Igbo and Hausa
+- Add the Vibed webhook secret and the Telegram token, if wanted
