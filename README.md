@@ -112,6 +112,7 @@ Ada's phone --+    one lock per      +-- Telegram
 | Translations | Written with AI. Not yet checked by native speakers |
 | Telegram | Built, tested against a stand-in, needs a bot token |
 | Payment codes | Built, needs the webhook secret. Vibed's docs do not say if the cardholder also gets the code another way |
+| Card number on a test card | Vibed's sandbox returns zeros. Latch draws digits of its own for each card, keeps Vibed's last four, marks it "Test card, cannot pay", and makes the check digit wrong so it is never a real card. With a live key the number is Vibed's |
 | Real cards | Off. Live keys are ignored |
 
 ## Run it
@@ -128,7 +129,7 @@ Keys go in `.dev.vars`. See `.env.example`. Latch makes its own devnet key on fi
 
 ## Tests
 
-43 on the lock rules. 9 on the Solana code, run on a real Solana runtime in memory. 4 on fingerprint sign in and alerts. 30 end to end on the built Worker, including a failed freeze, a forged webhook, a card that does not load, Solana being down, and the secret word used while money is moving.
+44 on the lock rules. 9 on the Solana code, run on a real Solana runtime in memory. 4 on fingerprint sign in and alerts. 30 end to end on the built Worker, including a failed freeze, a forged webhook, a card that does not load, Solana being down, and the secret word used while money is moving.
 
 ## Credits
 

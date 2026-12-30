@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { fresh, up, act, next, may, view, words, load, ceiling } from "./rules.js";
-import { vibed, hmac, same } from "./vibed.js";
+import { vibed, hmac, same, testFace } from "./vibed.js";
 import { till } from "./till.js";
 import { made, proved } from "./passkey.js";
 import { newKeys, sane, send } from "./push.js";
@@ -294,6 +294,7 @@ export class Circle extends DurableObject {
     let k; try { k = await v.reveal(s.card.id); } catch (e) { return { error: e.status === 503 || e.status === 409 ? "Not ready yet. Try again in a moment." : "The numbers did not load. Try again." }; }
     const n = await this.get(); if (!open(n)) return shut;
     if (!n.now?.saw) await this.run({ t: "saw" });
+    if (v.test && /^0{12}/.test(k.number || "")) return { ok: true, test: true, ...(await testFace(`${s.id}.${s.card.id}`, s.card.last4)), expiry: String(k.expiry || "") };
     if (k.number && k.cvv) return { ok: true, number: String(k.number).replace(/\D/g, ""), cvv: String(k.cvv), expiry: String(k.expiry || "") };
     return /^https:\/\//.test(k.details_url || "") ? { ok: true, url: k.details_url } : { error: "The numbers did not load. Try again." };
   }

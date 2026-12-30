@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { testFace, luhn } from "../src/vibed.js";
 import { fresh, act, signs, view, may, heard } from "../src/rules.js";
 const T = 1e12, base = () => fresh({ id: "x", parent: "Mum", family: "Ada", mins: 1 });
 const run = (s, ...as) => as.reduce((p, [a, t = T]) => { const r = act(p, a, t); assert.equal(r.error, undefined, r.error); return r.s; }, s);
@@ -8,6 +9,11 @@ const opened = () => run(asked(), [{ t: "yes", id: "q" }], [{ t: "opened" }]);
 
 test("starts locked", () => assert.equal(base().lock, "locked"));
 test("only the holder may see the card number", () => assert.ok(may.parent.includes("see") && !may.family.includes("see") && !may.backup.includes("see")));
+test("a test card gets digits of its own, and they can never be a real card", async () => {
+  const seen = new Set(); assert.ok(luhn("4242424242424242"));
+  for (let i = 0; i < 400; i++) { const f = await testFace("card" + i, "5232"); assert.match(f.number, /^4\d{11}5232$/); assert.match(f.cvv, /^\d{3}$/); assert.ok(!luhn(f.number)); seen.add(f.number); }
+  assert.equal(seen.size, 400); assert.deepEqual(await testFace("a", "5232"), await testFace("a", "5232"));
+});
 test("the parent cannot open the card", () => assert.ok(!may.parent.includes("yes") && !may.parent.includes("safe")));
 test("asking does not open it", () => assert.equal(asked().lock, "locked"));
 test("yes opens it only after the card confirms", () => {

@@ -72,7 +72,7 @@ function listen(b, t, lang, done, bad) {
 const FACE = n => `<em>Latch<small>${esc(n)}</small></em><i class="chip"></i><s>Vibe</s>`;
 
 // The back of the card. Dots until there is a yes.
-const BACK = (last4, n) => `<div class="bank-card black rear" aria-hidden="true"><i class="strip"></i><div class="sign"><i></i><b>${n ? esc(n.cvv) : "•••"}</b><small>CVV</small></div><p class="num">${n ? esc(n.number.replace(/(.{4})(?=.)/g, "$1 ")) : `•••• •••• •••• ${esc(last4 || "••••")}`}</p><p class="exp"><small>Expires</small>${n ? esc(n.expiry) : "••/••"}</p></div>`;
+const BACK = (last4, n) => `<div class="bank-card black rear" aria-hidden="true"><i class="strip"></i><div class="sign"><i>${n?.test ? "Test card, cannot pay" : ""}</i><b>${n ? esc(n.cvv) : "•••"}</b><small>CVV</small></div><p class="num">${n ? esc(n.number.replace(/(.{4})(?=.)/g, "$1 ")) : `•••• •••• •••• ${esc(last4 || "••••")}`}</p><p class="exp"><small>Expires</small>${n ? esc(n.expiry) : "••/••"}</p></div>`;
 
 // One person's live screen.
 function pane(el, id, role, key, test, on = {}) {

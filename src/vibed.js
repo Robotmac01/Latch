@@ -30,6 +30,15 @@ export function vibed(env) {
     paid: id => call("POST", `/sandbox/payments/${id}/pay`)
   };
 }
+// Vibed's sandbox shows every card as zeros. For a test card we draw digits of its own, the same each time, around Vibed's real last four.
+// The check digit is always wrong, so it can never be anyone's real card.
+export async function testFace(seed, last4) {
+  const h = await hmac(seed, "face"), at = i => parseInt(h.slice(i * 4, i * 4 + 4), 16) % 10, end = String(last4).slice(-4).padStart(4, "0");
+  let d = [4, ...Array.from({ length: 11 }, (_, i) => at(i)), ...end].map(Number);
+  if (luhn(d)) d[11] = (d[11] + 1) % 10;
+  return { number: d.join(""), cvv: [11, 12, 13].map(at).join("") };
+}
+export const luhn = d => [...d].map(Number).reverse().reduce((s, x, i) => s + (i % 2 ? (x * 2 > 9 ? x * 2 - 9 : x * 2) : x), 0) % 10 === 0;
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
 export async function hmac(secret, text) {
   const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
