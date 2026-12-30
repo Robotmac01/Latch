@@ -85,4 +85,4 @@ Keys go in `.dev.vars`. See `.env.example`.
 
 ## Credits
 
-Layout ideas: Relay "Cards and spending controls" (21st.dev, code read and rewritten) and Mercury "Everyday banking features" (layout only). Photos: Unsplash, by Akshika Singh, Jan Tinneberg, Lorna Abwonji, Lisa Marie Theck and Fahd Aminu. Font: Gabarito. Code written with Claude. MIT license.
+Relay "Cards and spending controls" (21st.dev): layout, sizes and fold timing used, with our own card faces. Mercury "Everyday banking features" (21st.dev): layout matched from its preview, code is ours. Photos: Unsplash, by Akshika Singh, Jan Tinneberg and Lorna Abwonji. Fonts: Gabarito, Hanken Grotesk. Code written with Claude. MIT license.

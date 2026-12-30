@@ -42,7 +42,7 @@ const time = t => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: 
 
 // One person's live screen.
 function pane(el, id, role, key, test) {
-  let ws, v, skew = 0, was, sig, tries = 0, miss = 0, poll;
+  let ws, v, skew = 0, was, sig, tries = 0, miss = 0, poll, folded = false;
   el.innerHTML = `<p class="big">Connecting</p>`;
   const live = () => ws?.readyState === 1;
   const post = m => fetch("/api/c/" + id, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, m }) }).then(r => r.json()).then(r => { if (miss > 2) note(""); miss = 0; got(r); }, () => { if (++miss > 2 || m) note("No connection. Trying again.", "bad"); });
@@ -73,11 +73,13 @@ function pane(el, id, role, key, test) {
     if (s === sig) return void ($(".log", el).innerHTML = logs());
     const keep = $("[name=what]", el)?.value, live = $(".live", el), L = live && !live.hidden ? [live.textContent, live.className.replace("live note ", "")] : null;
     sig = s;
-    const state = open ? `Open <span class="left"></span>` : v.lock === "locking" ? (v.card && !v.card.ready ? "Making the card" : "Locking") : v.lock === "opening" ? "Opening" : "Locked";
+    const state = open ? "Open" : v.lock === "locking" ? (v.card && !v.card.ready ? "Making the card" : "Locking") : v.lock === "opening" ? "Opening" : "Locked";
     el.innerHTML = `<div class="top"><span>${esc(fam ? v.family : v.parent)}'s phone</span><span>${state}</span></div>
-      <div class="vc ${fam ? "f" : ""} ${open ? "open" : "locked"}"><b>latch</b><i></i><span class="r">${v.card?.last4 ? "···· " + esc(v.card.last4) : esc(v.parent)}</span></div>
+      <div class="vc ${folded ? "open" : ""}"><div class="bank-card ${fam ? "orange" : "travel"}"><i class="chip"></i><b>${esc(v.parent)}'s card</b></div><div class="slip"><span>Open for one payment</span><span class="left"></span></div><div class="lid"><div class="bank-card green"><i class="chip"></i><u></u><b>${v.card?.last4 ? "···· " + esc(v.card.last4) : "Locked"}</b></div></div></div>
       <p class="live note" aria-live="polite" hidden></p>${fam ? family(open) : parent(open)}
       ${test && !fam ? `<div class="row"><button class="btn dark pay">Try to pay $5</button></div>` : ""}<ul class="log">${logs()}</ul>`;
+    const c = $(".vc", el);
+    if (folded !== open) { folded = open; c.offsetWidth; requestAnimationFrame(() => c.classList.toggle("open", open)); }
     if (L) note(...L);
     if (keep && $("[name=what]", el)) $("[name=what]", el).value = keep;
     wire(open);
@@ -119,12 +121,12 @@ if (path === "/start") {
     const [c, st] = await Promise.all([make({ parent: f.parent.value, family: f.family.value, word: f.word.value }), fetch("/api/status").then(r => r.json())]).catch(() => [{ error: "No connection. Try again." }]);
     if (c.error) { $(".err").textContent = c.error; b.disabled = false; return; }
     const her = link(c, "parent"), you = link(c, "family"), n = f.parent.value || "Mum";
-    show(`<h1>Two links. Don't mix them.</h1><p>Yours opens the card. Hers can only ask.</p>${st.card === "none" ? `<p class="note" style="color:var(--ink);max-width:560px">The card is not connected yet. You can test the lock.</p>` : ""}<div class="two"><div class="pane"><h2>For ${esc(n)}</h2><div class="qr"></div><button class="btn send">Send it to ${esc(n)}</button>${st.telegram ? `<a class="btn dark" href="https://t.me/${st.telegram}?start=${c.id}_${c.parent}">Her Telegram link</a>` : ""}</div><div class="pane"><h2>For you</h2><a class="btn" href="${you}">Open your screen</a>${st.telegram ? `<a class="btn dark" href="https://t.me/${st.telegram}?start=${c.id}_${c.family}">Answer in Telegram</a>` : ""}<p class="note">Save this link. It cannot be sent again.</p></div></div>`);
+    show(`<h1>Two links. Don't mix them.</h1><p>Yours opens the card. Hers can only ask.</p>${st.card === "none" ? `<p class="note">The card is not connected yet. You can test the lock.</p>` : ""}<div class="two"><div class="pane"><h2>For ${esc(n)}</h2><div class="qr"></div><button class="btn send">Send it to ${esc(n)}</button>${st.telegram ? `<a class="btn dark" href="https://t.me/${st.telegram}?start=${c.id}_${c.parent}">Her Telegram link</a>` : ""}</div><div class="pane"><h2>For you</h2><a class="btn" href="${you}">Open your screen</a>${st.telegram ? `<a class="btn dark" href="https://t.me/${st.telegram}?start=${c.id}_${c.family}">Answer in Telegram</a>` : ""}<p class="note">Save this link. It cannot be sent again.</p></div></div>`);
     qr($(".qr"), her);
     $(".send").onclick = async ev => { try { if (navigator.share) await navigator.share({ title: "Your Latch card", url: her }); else { await navigator.clipboard.writeText(her); ev.target.textContent = "Link copied"; } } catch {} };
   };
 } else if (path === "/try") {
-  show(`<h1>Try to break it</h1><p>Pay while it is locked. Then ask, say yes on the other side, and pay again. The secret word here is kettle.</p><p class="note" id="st" style="color:var(--ink);max-width:560px">Making a card</p><div class="two"><div class="pane" id="A"></div><div class="pane" id="B"></div></div><div class="pane" style="margin-top:22px"><h2>Use a second phone</h2><div class="qr"></div><p>Scan to be the one who says yes.</p></div>`);
+  show(`<h1>Try to break it</h1><p>Pay while it is locked. Then ask, say yes on the other side, and pay again. The secret word here is kettle.</p><p class="note" id="st">Making a card</p><div class="two"><div class="pane" id="A"></div><div class="pane" id="B"></div></div><div class="pane" style="margin-top:22px"><h2>Use a second phone</h2><div class="qr"></div><p>Scan to be the one who says yes.</p></div>`);
   (async () => {
     let c; try { c = JSON.parse(sessionStorage.latch); } catch {}
     const [n, st] = await Promise.all([c || make({ parent: "Mum", family: "Ada", word: "kettle", mins: 1 }), fetch("/api/status").then(r => r.json())]);
@@ -143,8 +145,17 @@ if (path === "/start") {
   hold($("#heroHold"), "Hold to open", h => { h.say("Open"); setTimeout(() => { clunk(false); h.reset(); }, 2600); }, p => hero.style.setProperty("--o", p));
   const scan = () => { const s = signs($("#msg").value); $("#found").innerHTML = s.length ? s.map(x => `<li>${x}</li>`).join("") : `<li class="ok">No pressure found. Still ask.</li>`; };
   $("#msg").oninput = scan; $("#scan").onsubmit = e => e.preventDefault(); scan();
-  const fold = $(".fold"), st = $(".stack"), cl = x => Math.max(0, Math.min(1, x)), ez = x => x * x * (3 - 2 * x);
-  const roll = () => { const p = cl(-fold.getBoundingClientRect().top / (fold.offsetHeight - innerHeight)); st.style.setProperty("--a", ez(cl(p / .35))); st.style.setProperty("--b", ez(cl((p - .35) / .35))); st.style.setProperty("--c", ez(cl((p - .7) / .2))); };
+  // Relay's own timeline: three cards fold in turn, the last one lifts, the slips slide out.
+  const track = $(".track"), layer = [1, 2, 3].map(i => $(".layer-" + i)), slips = track.querySelectorAll(".transaction");
+  const ease = x => x < .5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2, clamp = x => Math.max(0, Math.min(1, x));
+  const still = matchMedia("(prefers-reduced-motion:reduce)").matches;
+  const roll = () => {
+    const p = still ? 1 : clamp(-track.getBoundingClientRect().top / (track.offsetHeight - innerHeight)), time = 3.1 + p * 2.8;
+    [3.75, 3.5, 3.25].forEach((start, i) => layer[i].style.transform = `translateZ(${i + 1}px) rotateX(${-90 * ease(clamp(time - start))}deg)`);
+    $(".card-carrier").style.transform = `translateY(${-30 - 20 * ease(clamp((time - 4.75) / .5))}%)`;
+    [4.75, 4.9].forEach((start, i) => slips[i].style.transform = `translateY(${-250 * (1 - clamp(time - start)) ** 2}%)`);
+    $(".scribble").style.setProperty("--k", ease(p));
+  };
   addEventListener("scroll", () => requestAnimationFrame(roll), { passive: true }); roll();
   if (location.hash) $(location.hash)?.scrollIntoView();
 }
