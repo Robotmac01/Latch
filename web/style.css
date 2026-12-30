@@ -89,7 +89,7 @@ footer{position:relative;overflow:hidden;color:#fff;padding:64px clamp(18px,5vw,
 .bolt{position:absolute;z-index:1;left:-2%;top:56%;height:9%;width:104%;border-radius:99px;background:#d9672f;transform:translateX(calc(-94%*(1 - var(--l))));transition:transform .45s cubic-bezier(.5,0,.2,1.2)}
 footer small{font-size:14px;opacity:.8}
 
-#app{min-height:100svh;padding:110px clamp(14px,5vw,64px) 80px;background:var(--graph),var(--paper)}
+#app{overflow-x:clip;min-height:100svh;padding:110px clamp(14px,5vw,64px) 80px;background:var(--graph),var(--paper)}
 #app>*{max-width:1180px;margin-left:auto;margin-right:auto}
 #app>h1{font-size:clamp(38px,5vw,56px)}#app>p{font-size:18px;margin-top:12px;margin-bottom:24px}#app>p:not(.note){color:#55534d;text-wrap:pretty}
 .pane{background:#fff;border:1px solid #e2dfd5;border-radius:16px;padding:clamp(16px,3vw,28px);display:grid;gap:16px;align-content:start;width:100%}#app>.pane{max-width:560px}
