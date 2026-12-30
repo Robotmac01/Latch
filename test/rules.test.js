@@ -48,3 +48,63 @@ test("reads pressure, leaves normal asks alone", () => {
   assert.equal(signs("Your account is blocked. Send the OTP right now, don't tell anyone").length, 4);
   for (const x of ["Light bill", "Shoes for Tobi", "Spinach and pineapple", "Church offering"]) assert.deepEqual(signs(x), [], x);
 });
+
+// Family rules. 12:00 on 10 March 2026 in Lagos.
+const N = Date.UTC(2026, 2, 10, 11), MIN = 60e3, DAY = 864e5;
+const fam = (rules = {}, helper = true) => { const s = fresh({ id: "x", parent: "Mum", family: "Ada", mins: 1, tz: "Africa/Lagos", rules }); return helper ? act(s, { t: "backup", name: "Tobi", key: "k" }, N).s : s; };
+const ask = (s, o = {}, t = N) => act(s, { t: "ask", id: "q", what: "Light bill", amount: 14, by: "parent", ...o }, t).s;
+const yes = (s, by = "family", t = N) => act(s, { t: "yes", id: "q", by }, t);
+const pay = (s, amount, t = N) => ["opened", "spent", "locked"].reduce((p, k) => act(p, { t: k, ok: true, amount, where: "SHOP" }, t).s, s);
+
+test("big amounts need two different people", () => {
+  const a = yes(ask(fam(), { amount: 100 })); assert.equal(a.s.lock, "locked"); assert.ok(yes(a.s).error);
+  assert.equal(yes(a.s, "backup").s.lock, "opening"); assert.equal(yes(ask(fam(), { amount: 99 })).s.lock, "opening");
+});
+test("leaving the amount out does not dodge the second yes", () => assert.equal(yes(ask(fam(), { amount: 0 })).s.lock, "locked"));
+test("the second person cannot jump in on a small ask", () => { assert.ok(yes(ask(fam()), "backup").error); assert.equal(view(ask(fam()), "backup", N).ask, null); });
+test("no answer in time sends it to the second person", () => {
+  const s = act(ask(fam()), { t: "tick" }, N + 5 * MIN); assert.ok(s.fx.some(f => f.to === "backup"));
+  assert.ok(view(s.s, "backup", N + 5 * MIN).ask); assert.equal(yes(s.s, "backup", N + 5 * MIN).s.lock, "opening");
+});
+test("someone on the phone starts a wait nobody can skip", () => {
+  let s = ask(fam(), { onCall: true, amount: 500 }); assert.ok(yes(s).error); assert.ok(yes(s, "backup").error);
+  s = ask(s, { onCall: false }, N + MIN); assert.ok(yes(s, "family", N + 9 * MIN).error, "asking again must not reset it");
+  assert.equal(yes(s, "family", N + 10 * MIN).s.lock, "opening");
+});
+test("daily and monthly limits hold after a yes", () => {
+  let s = pay(yes(ask(fam({ day: 30 }))).s, 14); assert.match(yes(ask(s, { amount: 20 })).error, /\$16 left/);
+  assert.equal(yes(ask(s, { amount: 20 }, N + DAY), "family", N + DAY).s.lock, "opening");
+  s = pay(yes(ask(fam({ month: 20 }))).s, 14); assert.ok(yes(ask(s, {}, N + DAY), "family", N + DAY).error);
+});
+test("declined payments do not count toward a limit", () => { const s = act(fam({ day: 10 }), { t: "spent", ok: false, amount: 50, where: "S" }, N).s; assert.equal(view(s, "family", N).spent.day, 0); });
+test("quiet hours across midnight need two people, or nobody can open it", () => {
+  const q = { quiet: true, from: 22, to: 6 }, at = N + 11 * 3600e3;
+  assert.ok(yes(ask(fam(q, false), {}, at), "family", at).error); const a = yes(ask(fam(q), {}, at), "family", at);
+  assert.equal(a.s.lock, "locked"); assert.equal(yes(a.s, "backup", at).s.lock, "opening"); assert.equal(yes(ask(fam(q, false))).s.lock, "opening");
+});
+test("a regular bill opens once a month, from its day", () => {
+  const b = d => act(fam(), { t: "addbill", id: "b", what: "Light", amount: 14, day: d }, N).s, go = (s, t = N) => act(s, { t: "bill", id: "b", by: "parent" }, t);
+  assert.ok(go(b(11)).error); assert.ok(go(b(5)).error); const s = go(b(10)); assert.equal(s.s.lock, "opening");
+  assert.ok(go(pay(s.s, 14)).error); assert.equal(act(s.s, { t: "openfail" }, N).s.bills[0].used, undefined);
+});
+test("a regular bill never opens during a wait, an alarm or over a limit", () => {
+  const b = r => act(fam(r), { t: "addbill", id: "b", what: "Light", amount: 14, day: 10 }, N).s, go = s => act(s, { t: "bill", id: "b", by: "parent" }, N).error;
+  assert.ok(go(ask(b(), { onCall: true }))); assert.ok(go(b({ day: 10 })));
+  assert.ok(go(act(ask(b(), { quiet: true }), { t: "locked" }, N).s));
+});
+test("paying more than was approved warns the family", () => { const s = act(yes(ask(fam())).s, { t: "opened" }, N).s; assert.ok(act(s, { t: "spent", ok: true, amount: 40, where: "S" }, N).fx.some(f => /more than/.test(f.msg))); });
+test("only risky asks count as stopped", () => {
+  const no = s => act(s, { t: "no", id: "q", by: "family" }, N).s.stops;
+  assert.equal(no(ask(fam())).length, 0); assert.deepEqual(no(ask(fam(), { what: "Gift card, urgent", amount: 90 })).map(x => x.amount), [90]);
+});
+test("nobody but family can change the rules, and bad numbers are refused", () => {
+  for (const r of ["parent", "backup"]) for (const t of ["rules", "addbill", "backup", "dropbackup", "safe", "mins"]) assert.ok(!may[r].includes(t));
+  assert.ok(act(fam(), { t: "rules", rules: { day: -5 } }, N).error); assert.ok(act(fam(), { t: "rules", rules: { two: "x" } }, N).error);
+});
+test("her screen does not show the wait, the rules or the second person's part", () => {
+  const v = JSON.stringify(view(ask(fam(), { onCall: true, amount: 500 }), "parent", N));
+  for (const x of ["cool", "Cooling", "rules", "stops", "signs"]) assert.ok(!v.includes(x), x);
+});
+test("removing the second person drops their yes", () => { const s = act(yes(ask(fam(), { amount: 200 }), "backup").s, { t: "dropbackup" }, N).s; assert.deepEqual(s.ask.yes, []); assert.equal(s.backup, null); });
+test("cards made before these rules still work", () => { const { rules, bills, pays, stops, cool, tz, backup, ...old } = fam(); assert.equal(yes(ask(old)).s.lock, "opening"); assert.ok(view(old, "family", N).rules); });
+test("turning cooling off does not end a wait that has started", () => { const s = act(ask(fam(), { onCall: true }), { t: "rules", rules: { cool: 0 } }, N).s; assert.ok(yes(s).error); });

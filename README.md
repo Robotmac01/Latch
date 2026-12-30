@@ -22,6 +22,7 @@ A virtual card for a parent that stays locked until someone they trust says yes.
 3. Hold the bolt on Ada's side for one second. A tap does nothing.
 4. Pay again. It works once, then locks.
 5. Ask for "money for the kettle". Compare the two screens.
+6. In Ada's dashboard, add a second person, then ask for $120.
 
 ## The problem
 
@@ -35,6 +36,12 @@ Scammers win by rushing people. In Nigeria social engineering was 47 percent of 
 | Hold to say yes | `web/app.js` |
 | Secret word | `src/rules.js`, `src/worker.js` |
 | Pressure signs | `src/rules.js` |
+| Family dashboard, several cards on one phone | `web/family.js`, `/family` |
+| Two people for big amounts, second person, passing a request on | `src/rules.js` |
+| Cooling off when someone is on the phone | `src/rules.js` |
+| Regular bills, daily and monthly limits, quiet hours | `src/rules.js` |
+| Risky asks stopped, monthly report | `src/rules.js`, `web/family.js` |
+| Big text, reading aloud, Pidgin, Yoruba, Igbo, Hausa | `web/words.js` |
 | Two phones, live, with a fallback for blocked networks | `src/worker.js`, `web/app.js` |
 | Ask and answer in Telegram, voice notes included | `src/worker.js` |
 
@@ -64,7 +71,9 @@ Ada's phone --+    one lock per      +-- Telegram
 | Part | State |
 | --- | --- |
 | Lock, timer, secret word, signs, two phones | Live |
-| Vibed test card | Built, tested against a stand-in, needs a test key |
+| Vibed test card | Live. On 30 December 2026 a locked card was declined, one yes let one $5 test payment through, the next was declined |
+| Limits | They stop the card from opening. A shop can charge more than the amount approved, and the family is warned |
+| Translations | Written with AI. Not yet checked by native speakers |
 | Telegram | Built, tested against a stand-in, needs a bot token |
 | Payment codes | Built, needs the webhook secret. Vibed's docs do not say if the cardholder also gets the code another way |
 | Real cards | Off. Live keys are ignored |
@@ -81,8 +90,8 @@ Keys go in `.dev.vars`. See `.env.example`.
 
 ## Tests
 
-17 on the lock rules. 13 end to end on the built Worker, including a failed freeze, a forged webhook and a wrong key.
+34 on the lock rules. 17 end to end on the built Worker, including a failed freeze, a forged webhook and a wrong key.
 
 ## Credits
 
-Relay "Cards and spending controls" (21st.dev): layout, sizes and fold timing used, with our own card faces. Mercury "Everyday banking features" (21st.dev): layout matched from its preview, code is ours. Photos: Unsplash, by Akshika Singh, Jan Tinneberg and Lorna Abwonji. Fonts: Gabarito, Hanken Grotesk. Code written with Claude. MIT license.
+Relay "Cards and spending controls" (21st.dev): layout, sizes and fold timing used, with our own card faces. Mercury "Everyday banking features" (21st.dev): layout matched from its preview, code is ours. Dashboard layouts: shadcn/ui (MIT), Tremor (Apache 2.0), rewritten without React. Photos: Unsplash, by Akshika Singh, Jan Tinneberg and Lorna Abwonji. Fonts: Gabarito, Hanken Grotesk. Code written with Claude. MIT license.

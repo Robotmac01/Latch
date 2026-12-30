@@ -1,5 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
-import { fresh, act, may, view, words } from "./rules.js";
+import { fresh, up, act, next, may, view, words } from "./rules.js";
 import { vibed, hmac, same } from "./vibed.js";
 import html from "./index.txt";
 import css from "./style.txt";
@@ -16,7 +16,7 @@ const tg = (env, m, body) => fetch(`${env.TG_URL || "https://api.telegram.org"}/
 
 // One family. Holds the lock, both live screens and the timer that locks the card again.
 export class Circle extends DurableObject {
-  async get() { return this.s ??= await this.ctx.storage.get("s"); }
+  async get() { return this.s ??= up(await this.ctx.storage.get("s")); }
   async put(s) { this.s = s; await this.ctx.storage.put("s", s); }
 
   async create(o) {
@@ -30,7 +30,7 @@ export class Circle extends DurableObject {
   }
   async role(key) {
     const s = await this.get();
-    return !s ? null : same(key, s.parent.key) ? "parent" : same(key, s.family.key) ? "family" : null;
+    return !s ? null : same(key, s.parent.key) ? "parent" : same(key, s.family.key) ? "family" : s.backup && same(key, s.backup.key) ? "backup" : null;
   }
   async fetch() {
     const [a, b] = Object.values(new WebSocketPair());
@@ -65,10 +65,12 @@ export class Circle extends DurableObject {
   // An action from a person, on the web or in Telegram.
   async from(role, m) {
     if (!may[role].includes(m.t)) return { error: "You cannot do that." };
-    const a = { t: m.t, id: m.id, by: role, mins: m.mins };
+    const a = { t: m.t, id: m.id, by: role, mins: m.mins, rules: m.rules, what: m.what, amount: m.amount, day: m.day, name: m.name };
+    if (m.t === "addbill") a.id = rnd(4);
+    if (m.t === "backup") { a.key = rnd(16); const r = await this.run(a); return r.error ? r : { ok: true, key: a.key }; }
     if (m.t === "ask") {
       const s = await this.get();
-      Object.assign(a, { id: rnd(4), what: m.what, amount: m.amount, onCall: !!m.onCall });
+      Object.assign(a, { id: rnd(4), onCall: !!m.onCall });
       if (s.word) for (const w of words(m.what)) if (same(await hmac(s.salt, w), s.word)) a.quiet = true;
     }
     return this.run(a);
@@ -100,7 +102,7 @@ export class Circle extends DurableObject {
   async plan() {
     const s = await this.get(), now = Date.now();
     const slow = s.card && s.card.step !== "ready" && (s.card.tries || 0) > 40;
-    const at = s.lock === "locking" ? now + (slow ? 600e3 : 5000) : s.lock === "open" ? s.until : s.code ? s.code.at + 300e3 : s.ask ? s.ask.at + 1800e3 : 0;
+    const at = s.lock === "locking" ? now + (slow ? 600e3 : 5000) : next(s, now);
     if (at) await this.ctx.storage.setAlarm(Math.max(at, now + 50));
   }
   async alarm() {
@@ -177,7 +179,7 @@ export class Circle extends DurableObject {
 
   // Telegram
   async tell({ to, msg, btn }) {
-    const s = await this.get(), chat = s[to].chat;
+    const s = await this.get(), chat = s[to]?.chat;
     if (!chat || !this.env.TG_TOKEN) return;
     const b = (text, d) => ({ text, callback_data: d });
     const rows = btn === "yesno" ? [[b("Yes, open it", "yes:" + s.ask?.id), b("No", "no:" + s.ask?.id)]] : btn === "safe" ? [[b(`${s.parent.name} is safe`, "safe:")]] : btn === "lock" ? [[b("Lock it now", "lock:")]] : null;
@@ -190,7 +192,7 @@ export class Circle extends DurableObject {
     return { role, parent: s.parent.name, family: s.family.name };
   }
   async chat(chat, m) {
-    const s = await this.get(), role = s.family.chat === chat ? "family" : s.parent.chat === chat ? "parent" : null;
+    const s = await this.get(), role = s.family.chat === chat ? "family" : s.parent.chat === chat ? "parent" : s.backup?.chat === chat ? "backup" : null;
     if (!role) return "This chat is not linked. Open your Latch link again.";
     if (m.data) {
       const [t, id] = m.data.split(":");
@@ -202,9 +204,9 @@ export class Circle extends DurableObject {
         return r.error || `Asked ${s.family.name}. Wait for a yes before you pay.`;
       }
       const r = await this.from(role, { t, id });
-      return r.error || (t === "yes" ? "Opened." : t === "no" ? "Kept locked." : t === "safe" ? "Alarm cleared. Still locked." : "Locked.");
+      return r.error || (t === "yes" ? ((await this.get()).ask ? "Your yes is in. One more is needed." : "Opened.") : t === "no" ? "Kept locked." : t === "safe" ? "Alarm cleared. Still locked." : "Locked.");
     }
-    if (role === "family") return m.text === "/lock" ? (await this.from("family", { t: "lock" })).error || "Locked." : `You decide for ${s.parent.name}. Requests show up here with Yes and No.`;
+    if (role !== "parent") return m.text === "/lock" ? (await this.from(role, { t: "lock" })).error || "Locked." : `You decide for ${s.parent.name}. Requests show up here with Yes and No.`;
     if (m.voice) {
       if (s.family.chat) await tg(this.env, "copyMessage", { chat_id: s.family.chat, from_chat_id: chat, message_id: m.message_id });
       s.pend = { what: "Voice note", amount: 0 };
@@ -254,7 +256,7 @@ export default {
       if (!(await hub.hit(req.headers.get("cf-connecting-ip") || "local"))) return json({ error: "Too many cards from here. Try again in an hour." }, 429);
       const b = await req.json().catch(() => ({})), name = (x, d) => String(x || d).replace(/[<>]/g, "").trim().slice(0, 24) || d;
       const id = rnd(5);
-      return json(await circle(id).create({ id, parent: name(b.parent, "Mum"), family: name(b.family, "Ada"), word: String(b.word || "").slice(0, 24), mins: Number(b.mins) }));
+      return json(await circle(id).create({ id, parent: name(b.parent, "Mum"), family: name(b.family, "Ada"), word: String(b.word || "").slice(0, 24), mins: Number(b.mins), tz: String(b.tz || ""), rules: b.rules && typeof b.rules === "object" ? b.rules : undefined }));
     }
     const ws = p.match(/^\/ws\/([0-9a-f]{10})$/);
     if (ws) {
@@ -279,7 +281,7 @@ export default {
       if (st) {
         const j = await circle(st[1]).join(st[2], chat);
         if (j) await hub.set("chat:" + chat, st[1]);
-        out = !j ? "That link does not work." : j.role === "family" ? `Linked. When ${j.parent} wants to pay, you answer here.` : `Hello ${j.parent}. Type or say what you want to pay for. ${j.family} will answer.`;
+        out = !j ? "That link does not work." : j.role !== "parent" ? `Linked. When ${j.parent} wants to pay, you answer here.` : `Hello ${j.parent}. Type or say what you want to pay for. ${j.family} will answer.`;
       } else {
         const id = await hub.look("chat:" + chat);
         out = id ? await circle(id).chat(chat, m) : `Set up a card first: ${env.SITE}/start`;
@@ -288,7 +290,7 @@ export default {
       if (out) await tg(env, "sendMessage", { chat_id: chat, text: out });
       return json({ ok: true });
     }
-    if (p === "/" || p === "/start" || p === "/try" || /^\/c\/[0-9a-f]{10}$/.test(p)) return file(html, "text/html");
+    if (p === "/" || p === "/start" || p === "/try" || p === "/family" || /^\/c\/[0-9a-f]{10}$/.test(p)) return file(html, "text/html");
     return Response.redirect(u.origin + "/", 302);
   }
 };

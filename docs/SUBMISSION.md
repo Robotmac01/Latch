@@ -8,6 +8,5 @@
 | Live product link | https://latch.mobin-api.workers.dev |
 
 **Still to do by a person**
-- Send the application (closes 31 December)
-- Add the Vibed test key, webhook secret and Telegram token
+- Add the Vibed webhook secret and Telegram token
 - Submit the live link before 7 January, end of day UTC

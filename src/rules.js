@@ -18,19 +18,62 @@ export const signs = (text, onCall) => [
 ];
 export const words = t => (t || "").toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 
-export const fresh = o => ({
-  id: o.id, parent: { name: o.parent }, family: { name: o.family }, mins: MINS.includes(o.mins) ? o.mins : 10,
-  lock: "locked", until: 0, held: false, ask: null, code: null, card: null, log: [], asks: []
+// Family rules. 0 means off.
+export const RULES = { two: 100, cool: 10, wait: 5, day: 0, month: 0, quiet: false, from: 22, to: 6 };
+const LIMIT = { two: 10000, cool: 60, wait: 60, day: 10000, month: 100000, from: 23, to: 23 };
+
+export const fresh = o => up({
+  id: o.id, parent: { name: o.parent }, family: { name: o.family }, mins: MINS.includes(o.mins) ? o.mins : 10, tz: zone(o.tz),
+  rules: clean(RULES, o.rules) || RULES, lock: "locked", until: 0, held: false, ask: null, code: null, card: null, log: [], asks: []
 });
+// Cards made before a feature existed get its default.
+export const up = s => s && { ...s, tz: s.tz || "UTC", rules: { ...RULES, ...s.rules }, backup: s.backup || null, bills: s.bills || [], pays: s.pays || [], stops: s.stops || [], cool: s.cool || 0 };
+const zone = z => { try { new Intl.DateTimeFormat("en", { timeZone: z }); return z || "UTC"; } catch { return "UTC"; } };
+function clean(old, p) {
+  const r = { ...old };
+  for (const k in LIMIT) if (p?.[k] !== undefined) { const n = Number(p[k]); if (!(n >= 0 && n <= LIMIT[k])) return null; r[k] = Math.round(n); }
+  if (p?.quiet !== undefined) r.quiet = !!p.quiet;
+  return r;
+}
+
+// The family's own clock, for days, months and night hours.
+export function local(at, tz) {
+  const o = {}; for (const x of new Intl.DateTimeFormat("en-GB", { timeZone: tz || "UTC", hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit" }).formatToParts(at)) o[x.type] = x.value;
+  return { month: `${o.year}-${o.month}`, date: `${o.year}-${o.month}-${o.day}`, day: +o.day, hour: +o.hour };
+}
+export function spent(s, now) {
+  const t = local(now, s.tz), r = { day: 0, month: 0 };
+  for (const p of s.pays) if (p.ok) { const x = local(p.at, s.tz); if (x.month === t.month) r.month += p.amount; if (x.date === t.date) r.day += p.amount; }
+  return r;
+}
+export function night(s, now) {
+  const { quiet, from, to } = s.rules, h = local(now, s.tz).hour;
+  return quiet && from !== to && (from < to ? h >= from && h < to : h >= from || h < to);
+}
+// An ask with no amount counts as a big one, so leaving it out is not a way around the rule.
+export const needsTwo = (s, now) => !!s.backup && !!s.ask && (night(s, now) || (s.rules.two > 0 && (!s.ask.amount || s.ask.amount >= s.rules.two)));
+const over = (s, amount, now) => {
+  const d = spent(s, now), { day, month } = s.rules;
+  for (const [cap, had, name] of [[day, d.day, "daily"], [month, d.month, "monthly"]])
+    if (cap && (had >= cap || had + (amount || 0) > cap)) return `That goes over the ${name} limit. $${Math.max(0, Math.round((cap - had) * 100) / 100)} left.`;
+};
+// A regular bill can be used once a month, from its day and for four days after.
+export const due = (s, now) => { const t = local(now, s.tz); return s.bills.filter(b => b.used !== t.month && t.day >= b.day && t.day <= b.day + 4); };
+const hm = h => String(h).padStart(2, "0") + ":00";
+const money = n => "$" + Math.round(n * 100) / 100;
 
 // Every change goes through here. Returns the new state and what to do about it.
 export function act(prev, a, now) {
-  const s = structuredClone(prev), fx = [];
-  const P = s.parent.name, F = s.family.name;
+  const s = structuredClone(up(prev)), fx = [];
+  const P = s.parent.name, F = s.family.name, B = s.backup?.name, R = s.rules;
+  const who = a.by === "parent" ? P : a.by === "backup" ? B : F;
   const log = (text, only) => { s.log.unshift({ at: now, text, only }); s.log.length = Math.min(s.log.length, 40); };
-  const tell = (to, msg, btn) => fx.push({ to, msg, btn });
+  const tell = (to, msg, btn) => { if (to !== "backup" || s.backup) fx.push({ to, msg, btn }); };
   const no = error => ({ s: prev, fx: [], error });
   const shut = () => { s.lock = "locking"; s.until = 0; fx.push({ card: "freeze" }); };
+  const stop = (what, amount) => { s.stops.unshift({ at: now, what, amount: amount || 0 }); s.stops.length = Math.min(s.stops.length, 200); };
+  const wants = () => `${P} wants to pay${s.ask.amount ? ` $${s.ask.amount}` : ""}: ${s.ask.what}` + (s.ask.signs.length ? `\n\nWarning signs:\n${s.ask.signs.map(x => "• " + x).join("\n")}` : "");
+  const live = () => s.ask && s.ask.id === a.id && now - s.ask.at <= ASK_LIFE;
 
   switch (a.t) {
     case "ask": {
@@ -43,48 +86,96 @@ export function act(prev, a, now) {
         if (s.asks.length >= 20) return no("Too many requests. Try again in an hour.");
       }
       s.asks.push(now);
-      s.ask = { id: a.id, what, amount, at: now, signs: signs(what, a.onCall) };
+      s.ask = { id: a.id, what, amount, at: now, signs: signs(what, a.onCall), yes: [], sent: false };
       log(`${P} asked: ${what}${amount ? ` ($${amount})` : ""}`);
       if (a.quiet) {
-        s.held = true; shut();
+        s.held = true; s.ask.alarm = true; shut();
         log(`${P} used the secret word. Card held.`, "family");
-        tell("family", `ALARM. ${P} used the secret word. The card is locked and stays locked. ${P}'s screen looks normal. Call from another phone.`, "safe");
-      } else {
-        const w = s.ask.signs.length ? `\n\nWarning signs:\n${s.ask.signs.map(x => "• " + x).join("\n")}` : "";
-        tell("family", `${P} wants to pay${amount ? ` $${amount}` : ""}: ${what}${w}`, s.held ? "safe" : "yesno");
+        const m = `ALARM. ${P} used the secret word. The card is locked and stays locked. ${P}'s screen looks normal. Call from another phone.`;
+        tell("family", m, "safe"); tell("backup", m);
+        break;
       }
+      // Asking again and answering "nobody" does not shorten the wait.
+      if (a.onCall && R.cool && s.cool < now + R.cool * 60e3) { s.cool = now + R.cool * 60e3; log(`Cooling off for ${R.cool} min. Someone is on the phone with ${P}.`, "family"); }
+      const cooling = s.cool > now, two = needsTwo(s, now);
+      const tail = cooling ? `\n\nNobody can open the card for ${Math.ceil((s.cool - now) / 60e3)} min. Call ${P} now.` : two ? "\n\nThis one needs two people to say yes." : "";
+      tell("family", wants() + tail, s.held ? "safe" : cooling ? null : "yesno");
+      if (two && !s.held) { s.ask.sent = true; tell("backup", wants() + tail, cooling ? null : "yesno"); }
       break;
     }
-    case "yes":
+    case "yes": {
       if (s.held) return no("The secret word was used. Mark her safe first.");
-      if (!s.ask || s.ask.id !== a.id || now - s.ask.at > ASK_LIFE) return no("That request is gone.");
+      if (!live()) return no("That request is gone.");
+      if (s.lock !== "locked") return no("The card is busy. Try again.");
+      if (s.cool > now) return no(`Cooling off. You can answer in ${Math.ceil((s.cool - now) / 60e3)} min.`);
+      const two = needsTwo(s, now);
+      if (a.by === "backup" && !two && !s.ask.sent) return no(`${F} answers first.`);
+      if (night(s, now) && !s.backup) return no(`Quiet hours. The card can open again at ${hm(R.to)}.`);
+      const bad = over(s, s.ask.amount, now); if (bad) return no(bad);
+      if (two) {
+        if (s.ask.yes.includes(a.by)) return no(`You said yes. Waiting for ${a.by === "backup" ? F : B}.`);
+        s.ask.yes.push(a.by); s.ask.sent = true;
+        if (s.ask.yes.length < 2) {
+          log(`${who} said yes. One more yes is needed.`);
+          tell(a.by === "backup" ? "family" : "backup", `${who} said yes. Yours is needed too.\n\n${wants()}`, "yesno");
+          break;
+        }
+      }
+      s.now = { what: s.ask.what, amount: s.ask.amount, by: two ? `${F} and ${B}` : who };
       s.lock = "opening"; fx.push({ card: "unfreeze" });
       break;
+    }
+    case "bill": {
+      const b = due(s, now).find(x => x.id === a.id);
+      if (!b) return no("That bill is not ready yet.");
+      // Her screen must not show that anything is wrong, so every block reads the same.
+      if (s.held || s.cool > now || s.lock !== "locked" || night(s, now) || over(s, b.amount, now)) {
+        return no(`It cannot open right now. Ask ${F}.`);
+      }
+      b.used = local(now, s.tz).month;
+      s.now = { what: b.what, amount: b.amount, by: `${F}, regular bill`, bill: b.id };
+      s.lock = "opening"; fx.push({ card: "unfreeze" });
+      break;
+    }
     case "opened":
       if (s.lock !== "opening") return { s: prev, fx };
       s.lock = "open"; s.until = now + s.mins * 60e3; s.ask = null;
-      log(`${F} said yes. Open for ${s.mins} min or one payment.`);
-      tell("parent", `${F} said yes. You have ${s.mins} minutes to pay.`, "lock");
+      log(s.now?.bill ? `Regular bill: ${s.now.what}. Open for ${s.mins} min or one payment.` : `${s.now?.by || F} said yes. Open for ${s.mins} min or one payment.`);
+      tell("parent", `The card is open. You have ${s.mins} minutes to pay.`, "lock");
+      if (s.now?.bill) tell("family", `${P} opened the card for a regular bill: ${s.now.what}, ${money(s.now.amount)}.`, "lock");
       break;
-    case "openfail":
-      s.lock = "locked"; log("The card did not open. It is still locked.");
+    case "openfail": {
+      s.lock = "locked"; const b = s.bills.find(x => x.id === s.now?.bill); if (b) delete b.used;
+      if (s.ask) s.ask.yes = [];
+      log("The card did not open. It is still locked.");
       tell("family", "The card did not open. It is still locked. Try yes again."); break;
+    }
     case "no":
-      if (!s.ask || s.ask.id !== a.id) return no("That request is gone.");
-      s.ask = null; log(`${F} said no.`); tell("parent", `${F} said no. Call ${F} before you pay anyone.`);
+      if (!live()) return no("That request is gone.");
+      if (s.held) return no("The secret word was used. Mark her safe first.");
+      if (s.lock === "opening") return no("It is already opening. Lock it instead.");
+      if (a.by === "backup" && !s.ask.sent) return no(`${F} answers first.`);
+      if (s.ask.signs.length) stop(s.ask.what, s.ask.amount);
+      s.ask = null; log(`${who} said no.`); tell("parent", `${who} said no. Call ${who} before you pay anyone.`);
       break;
     case "safe":
       if (!s.held) return no("Nothing to clear.");
+      if (s.ask) stop(s.ask.what, s.ask.amount);
       s.held = false; s.ask = null; log(`${F} marked ${P} safe.`, "family"); break;
     case "lock":
       if (s.lock !== "open" && s.lock !== "opening") return no("Already locked.");
-      log(`${a.by === "parent" ? P : F} locked the card.`); shut(); break;
+      log(`${who} locked the card.`); shut(); break;
     case "locked":
       if (s.lock === "locking") s.lock = "locked"; break;
     case "spent": {
-      const line = `${a.ok ? "Paid" : "Declined"} $${a.amount} at ${a.where}`;
+      const line = `${a.ok ? "Paid" : "Declined"} $${a.amount} at ${a.where}`, open = s.lock === "open" || s.lock === "opening";
       log(line); tell("family", line + ".");
-      if (a.ok && s.lock === "open") shut();
+      s.pays.unshift({ at: now, ok: !!a.ok, amount: Number(a.amount) || 0, where: a.where, ...(a.ok && open && s.now ? { what: s.now.what, by: s.now.by } : {}) });
+      s.pays.length = Math.min(s.pays.length, 400);
+      if (a.ok && open && s.now?.amount && a.amount > s.now.amount) {
+        const m = `That is more than the ${money(s.now.amount)} you approved.`; log(m, "family"); tell("family", m);
+      }
+      if (a.ok && s.lock === "open") { shut(); s.now = null; }
       break;
     }
     case "code":
@@ -94,27 +185,73 @@ export function act(prev, a, now) {
     case "mins":
       if (!MINS.includes(a.mins)) return no("Pick a time.");
       s.mins = a.mins; break;
-    case "tick":
-      if (s.lock === "open" && now >= s.until) { log("Time is up. Locked."); shut(); tell("parent", "Time is up. The card is locked."); }
+    case "rules": {
+      const r = clean(R, a.rules); if (!r) return no("Check that number.");
+      s.rules = r; log(`${F} changed the rules.`, "family"); break;
+    }
+    case "addbill": {
+      const what = String(a.what || "").replace(/[<>]/g, "").trim().slice(0, 40), amount = Math.round(Number(a.amount) * 100) / 100, day = Number(a.day);
+      if (!what) return no("Name the bill.");
+      if (!(amount > 0 && amount <= 10000)) return no("Check the amount.");
+      if (!(Number.isInteger(day) && day >= 1 && day <= 28)) return no("Pick a day from 1 to 28.");
+      if (s.bills.length >= 12) return no("12 bills is the most.");
+      s.bills.push({ id: a.id, what, amount, day }); log(`${F} added a regular bill: ${what}, ${money(amount)}.`, "family"); break;
+    }
+    case "dropbill": s.bills = s.bills.filter(b => b.id !== a.id); break;
+    case "backup": {
+      const name = String(a.name || "").replace(/[<>]/g, "").trim().slice(0, 24); if (!name) return no("Add a name.");
+      s.backup = { name, key: a.key }; if (s.ask) { s.ask.yes = s.ask.yes.filter(x => x !== "backup"); s.ask.sent = false; }
+      log(`${F} added ${name} as the second person.`, "family"); break;
+    }
+    case "dropbackup":
+      if (!s.backup) return no("Nobody to remove.");
+      log(`${F} removed ${B}.`, "family"); s.backup = null; if (s.ask) s.ask.yes = []; break;
+    case "tick": {
+      if (s.lock === "open" && now >= s.until) { log("Time is up. Locked."); shut(); s.now = null; tell("parent", "Time is up. The card is locked."); }
       if (s.ask && !s.held && now - s.ask.at > ASK_LIFE) s.ask = null;
       if (s.code && now - s.code.at > CODE_LIFE) s.code = null;
+      if (s.cool && now >= s.cool) { s.cool = 0; if (s.ask && !s.held) { tell("family", `Cooling off is over.\n\n${wants()}`, "yesno"); if (s.ask.sent) tell("backup", `Cooling off is over.\n\n${wants()}`, "yesno"); } }
+      if (s.ask && !s.held && !s.ask.sent && s.backup && R.wait && now - s.ask.at >= R.wait * 60e3) {
+        s.ask.sent = true; log(`${F} has not answered. Sent to ${B}.`); tell("backup", `${F} has not answered.\n\n${wants()}`, s.cool > now ? null : "yesno");
+      }
+      const t = local(now, s.tz);
+      if (t.hour >= 8) for (const b of due(s, now)) if (b.told !== t.month) { b.told = t.month; tell("parent", `You can pay ${b.what} now, ${money(b.amount)}. Open your Latch link and tap it.`); }
       break;
+    }
     default: return no("Unknown action.");
   }
   return { s, fx };
 }
 
-// Who may do what. The parent can never open the card.
-export const may = { parent: ["ask", "lock"], family: ["yes", "no", "safe", "lock", "mins"] };
+// When something will next need doing.
+export function next(s, now) {
+  const t = [];
+  if (s.lock === "open") t.push(s.until);
+  if (s.code) t.push(s.code.at + CODE_LIFE);
+  if (s.ask && !s.held) t.push(s.ask.at + ASK_LIFE + 1);
+  if (s.ask && !s.held && !s.ask.sent && s.backup && s.rules.wait) t.push(s.ask.at + s.rules.wait * 60e3);
+  if (s.cool) t.push(s.cool);
+  if (s.bills.length) t.push(now + 6 * HOUR);
+  return t.length ? Math.min(...t) : 0;
+}
 
-// What each person sees. The parent's view never shows the alarm, the signs or the code.
-export function view(s, role) {
-  const fam = role === "family";
+// Who may do what. The parent can never open the card for anything the family has not agreed to.
+export const may = {
+  parent: ["ask", "lock", "bill"], backup: ["yes", "no", "lock"],
+  family: ["yes", "no", "safe", "lock", "mins", "rules", "addbill", "dropbill", "backup", "dropbackup"]
+};
+
+// What each person sees. The parent's view never shows the alarm, the signs, the cooling off or the code.
+export function view(state, role, now = Date.now()) {
+  const s = up(state), kin = role !== "parent", fam = role === "family", a = s.ask;
+  const two = needsTwo(s, now), mine = a && (fam || (role === "backup" && (two || a.sent || s.held)));
   return {
-    role, parent: s.parent.name, family: s.family.name, mins: s.mins, lock: s.lock, until: s.until,
-    ask: s.ask && (fam ? s.ask : { what: s.ask.what, amount: s.ask.amount, at: s.ask.at }),
-    held: fam ? s.held : undefined, code: fam && s.code ? s.code.v : undefined,
-    card: s.card && { last4: s.card.last4, ready: s.card.step === "ready", balance: s.card.balance },
-    log: s.log.filter(l => fam || l.only !== "family").slice(0, 12).map(({ at, text }) => ({ at, text }))
+    role, parent: s.parent.name, family: s.family.name, backup: s.backup?.name, mins: s.mins, lock: s.lock, until: s.until,
+    ask: !a ? null : !kin ? { what: a.what, amount: a.amount, at: a.at } : mine ? { id: a.id, what: a.what, amount: a.amount, at: a.at, signs: a.signs, two, yes: a.yes || [], cool: s.cool > now ? s.cool : 0 } : null,
+    held: kin ? s.held : undefined, code: fam && s.code ? s.code.v : undefined,
+    card: s.card && { last4: s.card.last4, ready: s.card.step === "ready", balance: fam || !kin ? s.card.balance : undefined },
+    due: role === "parent" ? due(s, now).map(({ id, what, amount }) => ({ id, what, amount })) : undefined,
+    ...(fam ? { tz: s.tz, rules: s.rules, bills: s.bills, spent: spent(s, now), pays: s.pays.slice(0, 150), stops: s.stops.slice(0, 100), night: night(s, now) } : {}),
+    log: s.log.filter(l => kin || l.only !== "family").slice(0, 12).map(({ at, text }) => ({ at, text }))
   };
 }
