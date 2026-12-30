@@ -22,7 +22,10 @@ export function vibed(env) {
     buy: (id, amount_usd, merchant) => call("POST", `/sandbox/cards/${id}/transactions`, { amount_usd, merchant, outcome: "approved" }),
     history: id => call("GET", `/cards/${id}/transactions`),
     reset: () => call("POST", "/sandbox/reset"),
-    checkout: (card_id, amount_usd, client_ref) => call("POST", "/payments", { type: "topup", card_id, amount_usd, client_ref })
+    checkout: (card_id, amount_usd, client_ref) => call("POST", "/payments", { type: "topup", card_id, amount_usd, client_ref }).then(r => r.payment || r),
+    payment: id => call("GET", `/payments/${id}`).then(r => r.payment || r),
+    // Sandbox only: tells Vibed the customer paid. With a live key the customer pays Vibed's own address.
+    paid: id => call("POST", `/sandbox/payments/${id}/pay`)
   };
 }
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");

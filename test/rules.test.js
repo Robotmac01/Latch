@@ -108,3 +108,11 @@ test("her screen does not show the wait, the rules or the second person's part",
 test("removing the second person drops their yes", () => { const s = act(yes(ask(fam(), { amount: 200 }), "backup").s, { t: "dropbackup" }, N).s; assert.deepEqual(s.ask.yes, []); assert.equal(s.backup, null); });
 test("cards made before these rules still work", () => { const { rules, bills, pays, stops, cool, tz, backup, ...old } = fam(); assert.equal(yes(ask(old)).s.lock, "opening"); assert.ok(view(old, "family", N).rules); });
 test("turning cooling off does not end a wait that has started", () => { const s = act(ask(fam(), { onCall: true }), { t: "rules", rules: { cool: 0 } }, N).s; assert.ok(yes(s).error); });
+
+test("pay on yes adds only what is missing, five dollars or more", async () => {
+  const { load, ceiling, marks, signs } = await import("../src/rules.js");
+  assert.deepEqual([load(5, 14), load(14, 14), load(12, 14), load(0, 3), load(undefined, 9.5)], [9, 0, 5, 5, 9.5]);
+  assert.equal(ceiling([]), 0); assert.ok(ceiling([{ amount: 14 }]) >= 12 * 14);
+  const m = marks("Click the link and send your OTP"); assert.deepEqual(m.map(x => x.sign), ["Pushes a link", "Asks for a code or PIN"]); assert.equal(m[0].at, 0);
+  assert.deepEqual(signs("Hello ma, the light bill is ready. You can pay when you come on Saturday."), []);
+});

@@ -10,7 +10,13 @@
 - An ask with no amount is treated as a big one.
 - The secret word is stored as a keyed hash. Webhooks are signature checked.
 
+- The family's wallet key never leaves their phone. It signs one exact amount, or one ceiling for bills. Changing either breaks the signature.
+- Latch's own devnet key can pay fees, mint test dollars, and use the bill allowance. It cannot take anything else from a family wallet.
+- A message in the scam check stays on the phone. In a shared link it sits after the `#`, so it does not reach the server.
+
 **Can still go wrong**
+- The wallet key is in browser storage. Clearing the browser loses it. Fine for test dollars, not for real money.
+- Latch's devnet key is stored in Cloudflare storage, which is not good enough for mainnet.
 - Anyone with the family link can say yes and change the rules. Losing it means making a new card.
 - The dashboard keeps family links in that phone's browser. Anyone using the phone can open it.
 - Limits are checked before the card opens, not by the card itself.

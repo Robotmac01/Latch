@@ -4,22 +4,28 @@ import { createHmac } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import assert from "node:assert/strict";
+import { chain } from "./chain.mjs";
+import { newSeed, address, sign, order, ata } from "../src/solana.js";
+const sol = chain(), bills = {}; let stall = 0, held = 0;
 const calls = [], cards = {}, sent = []; let failFreeze = 0, broke = false, made = 0;
 createServer((q, r) => { let b = ""; q.on("data", d => b += d).on("end", () => {
   const j = b ? JSON.parse(b) : {}, out = (o, c = 200) => { r.writeHead(c, { "content-type": "application/json" }); r.end(JSON.stringify(o)); };
   if (q.url.startsWith("/bot")) { const m = q.url.split("/").pop(); sent.push([m, j]); return out(m === "getMe" ? { ok: true, result: { username: "latch_test_bot" } } : { ok: true }); }
+  if (q.url === "/solana") { const a = sol.answer(j); return out(a || {}, a ? 200 : 503); }
   calls.push(q.method + " " + q.url);
   if (q.url === "/sandbox/reset") { broke = false; for (const k in cards) delete cards[k]; return out({ ok: true }); }
   if (q.url === "/cards") { if (broke) return out({ error: { message: "INSUFFICIENT_BALANCE" } }, 402); const id = "c" + ++made; cards[id] = { id, last4: "424" + made, balance_usd: 0, frozen: false }; return out({ card: cards[id] }); }
+  if (q.url === "/payments") { const id = "p" + Object.keys(bills).length; bills[id] = j; return out({ id, status: "waiting", amount_usd: j.amount_usd, pay_amount: Math.round((j.amount_usd * 1.038 + .1) * 100) / 100 }); }
+  if (q.url.startsWith("/sandbox/payments/")) { const p = bills[q.url.split("/")[3]]; if (stall) return out({ error: "busy" }, 503); setTimeout(() => cards[p.card_id].balance_usd += p.amount_usd, held); return out({ status: "paid" }); }
   const [, , id, op] = q.url.split("/"), c = cards[q.url.includes("sandbox") ? q.url.split("/")[3] : id];
   if (!c) return out({ error: { message: "No such card" } }, 404);
   if (/topup$/.test(q.url)) { c.balance_usd += j.amount; return out({ status: "processing" }); }
   if (/unfreeze$/.test(q.url)) { c.frozen = false; return out({ status: "active" }); }
   if (/freeze$/.test(q.url)) { if (failFreeze-- > 0) return out({ error: "busy" }, 503); c.frozen = true; return out({ status: "frozen" }); }
-  if (/transactions$/.test(q.url)) { if (!c.frozen) c.balance_usd -= j.amount_usd; return out(c.frozen ? { status: "declined", decline_reason: "card frozen" } : { status: "approved" }); }
+  if (/transactions$/.test(q.url)) { if (j.amount_usd > c.balance_usd && !c.frozen) return out({ status: "declined", decline_reason: "insufficient funds" }); if (!c.frozen) c.balance_usd -= j.amount_usd; return out(c.frozen ? { status: "declined", decline_reason: "card frozen" } : { status: "approved" }); }
   out(c || {});
 }); }).listen(8799);
-const w = spawn("npx", ["wrangler", "dev", "--port", "8798", "--persist-to", mkdtempSync("/tmp/latch-"), "--var", "VIBED_KEY:vbd_test_x", "VIBED_URL:http://127.0.0.1:8799", "VIBED_WEBHOOK_SECRET:s3", "TG_TOKEN:t0k", "TG_URL:http://127.0.0.1:8799"], { stdio: "pipe", detached: true });
+const w = spawn("npx", ["wrangler", "dev", "--port", "8798", "--persist-to", mkdtempSync("/tmp/latch-"), "--var", "VIBED_KEY:vbd_test_x", "VIBED_URL:http://127.0.0.1:8799", "VIBED_WEBHOOK_SECRET:s3", "TG_TOKEN:t0k", "SOL_RPC:http://127.0.0.1:8799/solana", "TG_URL:http://127.0.0.1:8799"], { stdio: "pipe", detached: true });
 let logs = ""; w.stdout.on("data", d => logs += d); w.stderr.on("data", d => logs += d);
 const U = "http://127.0.0.1:8798", wait = ms => new Promise(r => setTimeout(r, ms));
 const until = async (f, what, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(60)) { const x = await f(); if (x) return x; } throw new Error("Timed out: " + what); };
@@ -33,7 +39,7 @@ try {
   await until(() => mum.v?.lock === "locked" && mum.v.card.ready, "card made and locked"); assert.ok(cards.c1.frozen); ok("card is made, loaded and frozen before anyone uses it");
   const http = (key, m) => fetch(`${U}/api/c/${c.id}`, { method: "POST", body: JSON.stringify({ key, m }) }).then(r => r.json());
   assert.ok((await http("0".repeat(32))).gone); assert.ok((await http(c.parent, { t: "yes", id: "x" })).r.error); assert.equal((await http(c.family)).v.role, "family"); ok("works, with the same rules, when live connections are blocked");
-  const pay = async () => { const n = mum.r.length; mum.send({ t: "pay", amount: 5 }); return until(() => mum.r[n], "pay"); };
+  const pay = async (amount = 5) => { const n = mum.r.length; mum.send({ t: "pay", amount }); return until(() => mum.r[n], "pay"); };
   assert.equal((await pay()).ok, false); ok("paying while locked is declined by the card");
   mum.send({ t: "yes", id: "x" }); await until(() => mum.r.some(r => r.t === "yes" && r.error), "refused"); ok("she cannot say yes to herself");
   mum.send({ t: "ask", what: "Light bill, urgent", amount: 5 }); await until(() => ada.v.ask, "ask");
@@ -49,15 +55,26 @@ try {
   const got = async (who, m) => { const n = who.r.length; who.send(m); return until(() => who.r.slice(n).find(r => r.t === m.t), m.t); };
   assert.ok((await got(mum, { t: "rules", rules: { two: 0 } })).error); const { key } = await got(ada, { t: "backup", name: "Tobi" }); const tobi = join(key); await until(() => tobi.v?.role === "backup", "second person");
   assert.ok((await got(tobi, { t: "rules", rules: { two: 0 } })).error); ok("a second person can join, and only family sets the rules");
+  // Pay on yes: quote, sign on the phone, send.
+  const seed = newSeed(), tseed = newSeed(), pub = await address(seed), wallet = async (sd = seed) => Number(sol.token(await ata(await address(sd), (await (await fetch(U + "/api/status")).json()).solana.mint)).amount) / 1e6;
+  const sayYes = async (who, sd = seed) => { const id = who.v.ask.id, q = await got(who, { t: "quote", id, pub: await address(sd) }); if (q.error) return q; return got(who, { t: "yes", id, sig: q.q && await sign((await order(q.q)).bytes, sd) }); };
+  await until(() => mum.v.lock === "locked" && ada.v.lock === "locked", "locked"); cards.c1.balance_usd = 5;
+  await got(mum, { t: "ask", what: "Light", amount: 14 }); await until(() => ada.v.ask, "ask"); assert.match((await got(ada, { t: "yes", id: ada.v.ask.id })).error, /your wallet/); assert.ok(cards.c1.frozen);
+  assert.ok((await sayYes(ada)).ok); assert.equal(mum.v.lock, "open"); assert.equal(cards.c1.balance_usd, 14); assert.equal(await wallet(), 190.56); assert.ok(ada.v.log.find(l => /Solana/.test(l.text)).sig); assert.ok(!JSON.stringify(mum.v).match(/Solana|wallet"/)); ok("a yes to $14 moves $9.44 on Solana and leaves exactly $14 on the card");
+  assert.equal((await pay(200)).ok, false); assert.equal((await pay(14)).ok, true); await until(() => mum.v.lock === "locked" && ada.v.lock === "locked", "relock"); assert.equal(cards.c1.balance_usd, 0); ok("a shop that tries $200 is declined, the $14 goes through");
+  stall = 1; await got(mum, { t: "ask", what: "Soap", amount: 6 }); await until(() => ada.v.ask, "ask"); await sayYes(ada); await until(() => ada.v.log.some(l => /went back/.test(l.text)), "refund"); assert.ok(cards.c1.frozen); assert.equal(ada.v.lock, "locked"); assert.equal(await wallet(), 190.56); stall = 0; ok("if the card does not load, the money goes back and the card stays locked");
+  sol.down.on = true; assert.ok((await sayYes(ada)).error || ada.v.lock !== "open"); assert.ok(cards.c1.frozen); sol.down.on = false; ok("if Solana is down, the card stays locked");
+  await until(() => ada.v.lock === "locked", "still locked"); await got(ada, { t: "no", id: ada.v.ask.id });
+  held = 2500; await got(mum, { t: "ask", what: "Milk", amount: 6 }); await until(() => ada.v.ask, "ask"); { const y = sayYes(ada); await until(() => ada.v.step === "card", "loading"); mum.send({ t: "ask", what: "the kettle" }); await y; } assert.ok(ada.v.held); await until(() => ada.v.lock === "locked", "held shut"); assert.ok(cards.c1.frozen); await got(ada, { t: "safe" }); held = 0; ok("the secret word still stops it while the money is moving");
   await got(mum, { t: "ask", what: "Fridge", amount: 120 }); await until(() => tobi.v.ask && ada.v.ask?.two, "both asked"); const id = ada.v.ask.id;
-  await got(ada, { t: "yes", id }); await until(() => tobi.v.ask.yes.length === 1, "first yes"); assert.ok(cards.c1.frozen); await got(tobi, { t: "yes", id }); await until(() => mum.v.lock === "open", "two yeses"); assert.equal(cards.c1.frozen, false); ok("$120 opens only after two people say yes");
+  await got(ada, { t: "yes", id }); await until(() => tobi.v.ask.yes.length === 1, "first yes"); assert.ok(cards.c1.frozen); assert.ok((await sayYes(tobi, tseed)).ok); await until(() => mum.v.lock === "open", "two yeses"); assert.ok(await wallet(tseed) < 100); assert.equal(cards.c1.frozen, false); ok("$120 opens only after two people say yes");
   await got(mum, { t: "lock" }); await until(() => mum.v.lock === "locked", "lock");
   const day = +new Date().toLocaleDateString("en-GB", { day: "numeric", timeZone: "UTC" });
-  { await got(ada, { t: "addbill", what: "Light", amount: 5, day: Math.min(28, day) }); await until(() => mum.v.due.length, "bill due"); await got(mum, { t: "bill", id: mum.v.due[0].id }); await until(() => mum.v.lock === "open", "bill opens"); assert.equal((await pay()).ok, true); await until(() => mum.v.lock === "locked" && !mum.v.due.length, "bill used"); ok("a regular bill opens once without a new yes"); }
+  { cards.c1.balance_usd = 0; await got(ada, { t: "addbill", what: "Light", amount: 7, day: Math.min(28, day) }); await until(() => mum.v.due.length, "bill due"); assert.ok((await got(mum, { t: "bill", id: mum.v.due[0].id })).error); const al = await got(ada, { t: "allow", pub }); assert.equal(al.total, 96); assert.ok((await got(ada, { t: "allowed", sig: await sign((await order(al.q)).bytes, seed) })).ok); await got(mum, { t: "bill", id: mum.v.due[0].id }); await until(() => mum.v.lock === "open", "bill opens"); assert.equal((await pay(7)).ok, true); await until(() => mum.v.lock === "locked" && !mum.v.due.length, "bill used"); ok("a regular bill opens once without a new yes, inside the ceiling the family signed"); }
   await got(ada, { t: "rules", rules: { day: 10 } }); await got(mum, { t: "ask", what: "Shoes", amount: 40 }); await until(() => ada.v.ask, "ask"); assert.match((await got(ada, { t: "yes", id: ada.v.ask.id })).error, /daily limit/); await got(ada, { t: "rules", rules: { day: 0 } }); await got(ada, { t: "no", id: ada.v.ask.id }); ok("the daily limit holds against a yes");
   await fetch(U + "/api/status"); const sec = sent.find(x => x[0] === "setWebhook")[1].secret_token, tg = b => fetch(U + "/hook/telegram", { method: "POST", body: JSON.stringify(b), headers: { "x-telegram-bot-api-secret-token": sec } });
   const say = (id, text) => tg({ message: { chat: { id }, text, message_id: 1 } }), tap = (id, data) => tg({ callback_query: { id: "1", data, message: { chat: { id } } } });
-  await say(1, `/start ${c.id}_${c.parent}`); await say(2, `/start ${c.id}_${c.family}`); await until(() => ada.v.lock === "locked", "locked"); await say(1, "Shoes $12"); await tap(1, "call:0");
+  await say(1, `/start ${c.id}_${c.parent}`); await say(2, `/start ${c.id}_${c.family}`); await until(() => ada.v.lock === "locked", "locked"); cards.c1.balance_usd = 12; await say(1, "Shoes $12"); await tap(1, "call:0");
   const m = await until(() => sent.find(x => x[1].chat_id === 2 && x[1].reply_markup), "Telegram ask"); await tap(2, m[1].reply_markup.inline_keyboard[0][0].callback_data);
   await until(() => mum.v.lock === "open", "Telegram yes"); ok("ask and answer work in Telegram");
   await got(mum, { t: "lock" }); await until(() => mum.v.lock === "locked", "locked");

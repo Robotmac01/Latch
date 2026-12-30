@@ -3,7 +3,7 @@
   "main": "dist/worker.js",
   "no_bundle": true,
   "find_additional_modules": true,
-  "rules": [{ "type": "Text", "globs": ["**/*.txt"] }],
+  "rules": [{ "type": "ESModule", "globs": ["**/*.js"] }, { "type": "Text", "globs": ["**/*.txt"] }],
   "compatibility_date": "2026-10-01",
   "vars": { "SITE": "https://latch.mobin-api.workers.dev" },
   "durable_objects": { "bindings": [{ "name": "CIRCLE", "class_name": "Circle" }, { "name": "HUB", "class_name": "Hub" }] },

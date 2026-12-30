@@ -1,9 +1,11 @@
 import { DurableObject } from "cloudflare:workers";
-import { fresh, up, act, next, may, view, words } from "./rules.js";
+import { fresh, up, act, next, may, view, words, load, ceiling } from "./rules.js";
 import { vibed, hmac, same } from "./vibed.js";
+import { till } from "./till.js";
 import html from "./index.txt";
 import css from "./style.txt";
 import js from "./app.txt";
+import shared from "./shared.txt";
 
 const rnd = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, "0")).join("");
 const json = (o, status = 200) => Response.json(o, { status, headers: { "cache-control": "no-store" } });
@@ -50,6 +52,7 @@ export class Circle extends DurableObject {
     ws.send(JSON.stringify({ r: await this.said(role, m) }));
   }
   async said(role, m) {
+    if (["quote", "wallet", "allow", "allowed"].includes(m.t)) { if (!may[role].includes(m.t)) return { t: m.t, error: "You cannot do that." }; try { return { t: m.t, ...(await this[m.t](role, m)) }; } catch (e) { console.log(m.t, e.message); return { t: m.t, error: `${e.message}. The card is still locked.` }; } }
     const r = m.t === "pay" ? await this.pay(m) : m.t === "money" && role === "family" ? await this.money(m) : await this.from(role, m);
     return { t: m.t, ...r };
   }
@@ -66,6 +69,11 @@ export class Circle extends DurableObject {
   async from(role, m) {
     if (!may[role].includes(m.t)) return { error: "You cannot do that." };
     const a = { t: m.t, id: m.id, by: role, mins: m.mins, rules: m.rules, what: m.what, amount: m.amount, day: m.day, name: m.name };
+    if (m.t === "yes" && !(this.q?.id === m.id && this.q.role === role && m.sig)) {
+      const n = await this.need(role, m.id); if (n.error) return n;
+      if (n.usd) return { error: "Open Latch to say yes. The money comes from your wallet." };
+    } else if (m.t === "yes") { this.go = { ...this.q, sig: String(m.sig) }; this.q = null; }
+    if (m.t === "bill") { const s = await this.get(), b = s.bills.find(x => x.id === m.id), add = b && this.pays(s) && s.lock === "locked" ? load(await this.balance(), b.amount) : 0; if (add && !(s.wal.family?.allow > add * 1.04 + .2)) return { error: `It cannot open right now. Ask ${s.family.name}.` }; }
     if (m.t === "addbill") a.id = rnd(4);
     if (m.t === "backup") { a.key = rnd(16); const r = await this.run(a); return r.error ? r : { ok: true, key: a.key }; }
     if (m.t === "ask") {
@@ -90,14 +98,80 @@ export class Circle extends DurableObject {
     try {
       if (v && s.card) {
         if (s.card.step !== "ready") throw new Error("Card not ready");
+        if (cmd === "unfreeze") await this.fund();
+        // Someone may have locked it, or used the secret word, while the money was moving.
+        if (cmd === "unfreeze" && (await this.get()).lock !== "opening") return;
         await v[cmd](s.card.id);
       }
       await this.run({ t: cmd === "freeze" ? "locked" : "opened" });
     } catch (e) {
       console.log(cmd, e.message);
-      if (cmd === "unfreeze") await this.run({ t: "openfail" });
+      if (cmd === "unfreeze") await this.run({ t: "openfail", why: e.say });
       if (e.status === 404) await this.renew();
     }
+  }
+  // Pay on yes. The money stays in the family's own wallet until they say yes to one amount.
+  // Solana devnet moves it, then Vibed's sandbox loads the card.
+  pays(s) { return s.rules.pay && s.card?.step === "ready" && !!vibed(this.env)?.test; }
+  sol() { return this.env.HUB.get(this.env.HUB.idFromName("sol")); }
+  async balance() {
+    let s = await this.get(); try { const k = await vibed(this.env).get(s.card.id); s = await this.get(); s.card.balance = (k.card || k).balance_usd ?? s.card.balance; await this.put(s); }
+    catch (e) { if (e.status === 404) { await this.renew(); throw new Error("Making a new test card. Try again in a moment"); } throw e; }
+    return s.card.balance || 0;
+  }
+  // What this yes would add to the card. 0 when it needs nothing, or when it is only the first of two.
+  async need(role, id) {
+    const s = await this.get(), d = act(s, { t: "yes", id, by: role }, Date.now());
+    if (d.error) return { error: d.error };
+    return { usd: d.s.lock === "opening" && this.pays(s) && s.ask.amount ? load(await this.balance(), s.ask.amount) : 0 };
+  }
+  async wallet(role, m) {
+    const s = await this.get(), old = s.wal[role]; if (!this.pays(s)) return { ok: true };
+    if (old?.pub !== m.pub && (s.wals = (s.wals || 0) + 1) > 8) return { error: "Too many wallets on this card" };
+    const r = await this.sol().sol("open", String(m.pub), Number(m.need) || 0), n = await this.get();
+    n.wal[role] = { ...(old?.pub === m.pub ? old : {}), pub: String(m.pub), usd: r.usd }; await this.put(n); this.show(); return { ok: true };
+  }
+  async quote(role, m) {
+    const n = await this.need(role, m.id); if (n.error) return { error: n.error }; if (!n.usd) return { ok: true, id: m.id };
+    const s = await this.get(); if ((s.quotes = (s.quotes || 0) + 1) > 200) return { error: "Too many tries on this card" };
+    const p = await vibed(this.env).checkout(s.card.id, n.usd, s.id), total = Math.round(Number(p.pay_amount || p.amount_usd || n.usd) * 100) / 100;
+    if (!(total >= n.usd && total <= n.usd * 1.1 + 1)) return { error: "Vibed's price looks wrong" };
+    await this.wallet(role, { pub: m.pub, need: total });
+    const q = await this.sol().sol("quote", String(m.pub), total, "Latch " + rnd(6));
+    this.q = { role, id: m.id, usd: n.usd, total, pay: p.id, q }; return { ok: true, id: m.id, q, usd: n.usd, total };
+  }
+  async allow(role, m) {
+    const s = await this.get(); if (!this.pays(s)) return { ok: true };
+    const total = ceiling(s.bills); await this.wallet(role, { pub: m.pub });
+    const q = await this.sol().sol("quote", String(m.pub), total, "Latch bills " + rnd(6), "allow"); this.al = { q, total }; return { ok: true, q, total };
+  }
+  async allowed(role, m) {
+    const a = this.al; if (!a || !m.sig) return { error: "Sign it again" }; this.al = null;
+    await this.sol().sol("settle", a.q, String(m.sig));
+    const s = await this.get(); s.wal.family = { ...s.wal.family, pub: a.q.wallet, allow: a.total }; await this.put(s); this.show(); return { ok: true, total: a.total };
+  }
+  async step(x) { const s = await this.get(); s.step = x; await this.put(s); this.show(); }
+  async fund() {
+    const v = vibed(this.env), s = await this.get(); let g = this.go; this.go = null;
+    const bill = s.now?.bill, add = bill && this.pays(s) ? load(await this.balance(), s.now.amount) : 0;
+    if (!g && !add) return;
+    const fail = m => { throw Object.assign(new Error(m), { say: m }); };
+    if (add) { const p = await v.checkout(s.card.id, add, s.id); g = { role: "family", usd: add, total: Math.round(Number(p.pay_amount || add) * 100) / 100, pay: p.id }; }
+    const w = s.wal[g.role], whose = g.role === "backup" ? s.backup?.name : s.family.name, before = s.card.balance || 0;
+    await this.step("solana");
+    let sig; try { sig = g.q ? await this.sol().sol("settle", g.q, g.sig) : await this.sol().sol("pull", w.pub, g.total, "Latch bill " + rnd(6)); } catch (e) { fail(e.message); }
+    { const n = await this.get(), o = n.wal[g.role]; if (o) { o.usd = Math.round((o.usd - g.total) * 100) / 100; if (bill) o.allow -= g.total; } await this.put(n); }
+    await this.run({ t: "paid", usd: g.total, sig, whose }); await this.step("card");
+    try {
+      await v.paid(g.pay);
+      for (let i = 0; ; i++) { if ((await this.balance()) >= before + g.usd - .01) break; if (i > 24) throw new Error("slow"); await new Promise(r => setTimeout(r, 1000)); }
+    } catch (e) {
+      console.log("load", e.message);
+      const back = await this.sol().sol("refund", g.q?.wallet || w.pub, g.total, "Latch refund " + rnd(6)).catch(() => null);
+      if (back) { const n = await this.get(), o = n.wal[g.role]; if (o) o.usd = Math.round((o.usd + g.total) * 100) / 100; await this.put(n); await this.run({ t: "back", usd: g.total, sig: back, whose }); }
+      fail("Vibed did not load the card");
+    }
+    await this.step("open");
   }
   // A test card disappears when the sandbox starts again. Make another. It stays locked meanwhile.
   async renew() {
@@ -121,34 +195,41 @@ export class Circle extends DurableObject {
     await this.run({ t: "tick" });
   }
   async make() {
-    const v = vibed(this.env), s = await this.get(), c = s.card;
+    const v = vibed(this.env), { id, parent, card } = await this.get(), c = { ...card };
+    // Only the card part is written back, so an ask or an alarm that arrives meanwhile is kept.
+    const keep = async () => { const n = await this.get(); n.card = { ...c }; await this.put(n); };
     try {
       if (c.step === "issue") {
-        const r = await v.issue(s.id, s.parent.name, c.gen), k = r.card || r;
+        const r = await v.issue(id, parent.name, c.gen), k = r.card || r;
         if (!k.id) throw new Error("No card yet");
-        Object.assign(c, { id: k.id, last4: k.last4, step: "topup" }); await this.put(s);
-        await this.env.HUB.get(this.env.HUB.idFromName("hub")).set("card:" + k.id, s.id);
+        Object.assign(c, { id: k.id, last4: k.last4, step: "topup" }); await keep();
+        await this.env.HUB.get(this.env.HUB.idFromName("hub")).set("card:" + k.id, id);
       }
-      if (c.step === "topup") { await v.topup(c.id, 15, s.id, c.gen); c.step = "activate"; await this.put(s); }
+      // The smallest first load. After that, each yes adds only what was approved.
+      if (c.step === "topup") {
+        await v.topup(c.id, 5, id, c.gen).catch(e => { if (e.status !== 400) throw e; return v.topup(c.id, 10, id, "b" + (c.gen || "")); });
+        c.step = "activate"; await keep();
+      }
       if (c.step === "activate") {
         await v.activate(c.id).catch(() => {});
         const k = await v.get(c.id), d = k.card || k;
         c.last4 = d.last4 || c.last4; c.balance = d.balance_usd;
         if (d.activation_pending) throw new Error("Switching on");
-        c.step = "ready"; delete c.error; await this.put(s);
+        c.step = "ready"; delete c.error; await keep();
       }
     } catch (e) {
       console.log("make", c.step, e.message);
       // The sandbox starts with $1,000 of test money. When visitors use it up, start it again.
       if (e.status === 402 && v.test) await this.env.HUB.get(this.env.HUB.idFromName("hub")).refill();
-      if (e.status === 404) { s.card = { step: "issue", gen: (c.gen || 0) + 1 }; await this.put(s); return this.show(); }
-      c.error = e.message; c.tries = (c.tries || 0) + 1; await this.put(s); }
+      if (e.status === 404) { for (const k in c) if (k !== "gen") delete c[k]; Object.assign(c, { step: "issue", gen: (c.gen || 0) + 1 }); await keep(); return this.show(); }
+      c.error = e.message; c.tries = (c.tries || 0) + 1; await keep();
+    }
     this.show();
   }
   // Try a payment. With a card, Vibed decides. Without one, only the lock is checked, and we say so.
   async pay(m) {
     const s = await this.get(), v = vibed(this.env);
-    const amount = Math.min(40, Math.max(1, Number(m.amount) || 5)), where = String(m.where || "TEST SHOP").replace(/[^\w .&-]/g, "").slice(0, 24) || "TEST SHOP";
+    const amount = Math.min(200, Math.max(1, Number(m.amount) || 5)), where = String(m.where || "TEST SHOP").replace(/[^\w .&-]/g, "").slice(0, 24) || "TEST SHOP";
     if ((s.tries = (s.tries || 0) + 1) > 60) return { error: "Too many tries on this card." };
     if (!s.card) {
       const ok = s.lock === "open";
@@ -253,6 +334,15 @@ export class Hub extends DurableObject {
     await this.set("refill", Date.now());
     await vibed(this.env).reset().catch(e => console.log("refill", e.message));
   }
+  // Everything that touches Solana runs here, one place for the whole site.
+  async sol(op, ...a) {
+    if (op === "open") { const d = "w:" + new Date().toISOString().slice(0, 10), k = "seen:" + a[0]; if (!(await this.look(k))) { const n = (await this.look(d)) || 0; if (n >= 400) throw new Error("No more test wallets today"); await this.ctx.storage.put({ [d]: n + 1, [k]: 1 }); } }
+    return till(this.env, this.ctx.storage)[op](...a);
+  }
+  async tally(ip) {
+    const k = `t:${new Date().toISOString().slice(0, 13)}:${ip}`, x = (await this.look(k)) || 0; if (x >= 40) return;
+    await this.ctx.storage.put({ [k]: x + 1, checks: ((await this.look("checks")) || 0) + 1 });
+  }
   async bot() {
     if (!this.env.TG_TOKEN) return null;
     const tag = (await hmac(this.env.TG_TOKEN, "tag")).slice(0, 12), old = await this.look("bot");
@@ -270,8 +360,12 @@ export default {
     const u = new URL(req.url), p = u.pathname, hub = env.HUB.get(env.HUB.idFromName("hub"));
     const circle = id => env.CIRCLE.get(env.CIRCLE.idFromName(id));
     if (p === "/style.css") return file(css, "text/css");
+    if (p === "/shared.js") return file(shared, "text/javascript");
     if (p === "/app.js") return file(js, "text/javascript");
-    if (p === "/api/status") return json({ card: env.VIBED_KEY ? (env.VIBED_KEY.startsWith("vbd_test_") ? "vibed-test" : "live-key-not-used") : "none", telegram: await hub.bot().catch(() => null), codes: !!env.VIBED_WEBHOOK_SECRET });
+    if (p === "/api/status") return json({ card: env.VIBED_KEY ? (env.VIBED_KEY.startsWith("vbd_test_") ? "vibed-test" : "live-key-not-used") : "none", telegram: await hub.bot().catch(() => null), codes: !!env.VIBED_WEBHOOK_SECRET, checks: (await hub.look("checks")) || 0, solana: { net: "devnet", ...(await env.HUB.get(env.HUB.idFromName("sol")).sol("info")) } });
+    // Counts that a check happened. The message itself never leaves the phone.
+    if (p === "/api/checked" && req.method === "POST") { await hub.tally(req.headers.get("cf-connecting-ip") || "local"); return json({ ok: true }); }
+    if (p === "/check") return file(html.replace(/(<title>|og:title" content=")[^<"]*/g, "$1Is this a scam? Check a message.").replace(/((?:name="description"|og:description") content=")[^"]*/g, "$1Paste a message and see the warning signs. No sign-up. It stays on your phone."), "text/html");
     if (p === "/api/new" && req.method === "POST") {
       if (!(await hub.hit(req.headers.get("cf-connecting-ip") || "local"))) return json({ error: "Too many cards from here. Try again in an hour." }, 429);
       const b = await req.json().catch(() => ({})), name = (x, d) => String(x || d).replace(/[<>]/g, "").trim().slice(0, 24) || d;

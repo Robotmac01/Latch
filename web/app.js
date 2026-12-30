@@ -1,4 +1,6 @@
-import { signs } from "../src/rules.js";
+import { signs, load } from "../src/rules.js";
+import { me, approve, receipt } from "./wallet.js";
+import { check } from "./check.js";
 import { board, shell } from "./family.js";
 import { LANGS, say, speak } from "./words.js";
 const $ = (s, el = document) => el.querySelector(s);
@@ -54,7 +56,8 @@ function pane(el, id, role, key, test, on = {}) {
   el.innerHTML = `<p class="big">Connecting</p>`;
   const live = () => ws?.readyState === 1;
   const post = m => fetch("/api/c/" + id, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, m }) }).then(r => r.json()).then(r => { if (miss > 2) note(""); miss = 0; got(r); }, () => { if (++miss > 2 || m) note("No connection. Trying again.", "bad"); });
-  const send = m => live() ? ws.send(JSON.stringify(m)) : post(m);
+  let slid, made; const usd = n => "$" + (Math.round(n * 100) / 100).toFixed(n % 1 ? 2 : 0);
+  const send = m => m.t === "allow" && !m.pub ? me.then(pub => send({ ...m, pub })) : live() ? ws.send(JSON.stringify(m)) : post(m);
   const note = (t, c = "") => { const n = $(".live", el); if (n) { n.className = "live note " + c; n.textContent = t; n.hidden = !t; } };
   const connect = () => {
     ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws/${id}`);
@@ -69,7 +72,13 @@ function pane(el, id, role, key, test, on = {}) {
   };
   function reply(r) {
     if (on.reply?.(r)) return;
-    if (r.error) return note(r.error, "bad");
+    if (r.t === "quote" && !r.error) {
+      if (!r.q) return void send({ t: "yes", id: r.id });
+      slid?.say(`Signing ${usd(r.total)}`);
+      return void approve(r.q, "pay", r.total).then(sig => send({ t: "yes", id: r.id, sig }), e => { slid?.reset(); note(e.message, "bad"); });
+    }
+    if (r.t === "allow" && !r.error) return void (r.q && approve(r.q, "allow", r.total).then(sig => send({ t: "allowed", sig }), e => note(e.message, "bad")));
+    if (r.error) { if (r.t === "quote" || r.t === "yes") { slid?.reset(); slid = null; } return note(r.error, "bad"); }
     if (r.t !== "pay" && r.t !== "money") note("");
     if (r.t === "pay") note(r.by === "vibed" ? `Vibed ${r.ok ? "approved" : "declined"} it${!r.ok && r.why ? ": " + r.why : ""}.` : r.ok ? "The lock let it through. No card is connected yet." : "Blocked by the lock. No card is connected yet.", r.ok ? "good" : "bad");
     if (r.t === "money" && r.url?.startsWith("https://")) { note(`Pay ${r.usdc} USDC on Solana.`, "good"); open(r.url, "_blank", "noopener"); }
@@ -78,7 +87,9 @@ function pane(el, id, role, key, test, on = {}) {
     const open = v.lock === "open", kin = role !== "parent", fam = role === "family", t = say(kin ? "en" : lang, v.family);
     if (was && was !== v.lock && (open || was === "open")) clunk(open);
     was = v.lock;
-    const s = JSON.stringify([v.lock, v.ask, v.held, v.code, v.card, v.mins, v.due, lang, big, v.ask?.cool > Date.now() + skew]);
+    const s = JSON.stringify([v.lock, v.ask, v.held, v.code, v.card, v.mins, v.due, v.step, v.open, v.pay, lang, big, v.ask?.cool > Date.now() + skew]);
+    // The wallet is made the first time there is something to pay.
+    if (kin && v.pay && !made && adds()) { made = true; me.then(pub => v.wallet?.pub === pub || send({ t: "wallet", pub })); }
     if (s === sig) return void ($(".log", el).innerHTML = logs());
     const keep = $("[name=what]", el)?.value, much = $("[name=amount]", el)?.value, live = $(".live", el), L = live && !live.hidden ? [live.textContent, live.className.replace("live note ", "")] : null;
     sig = s;
@@ -87,35 +98,39 @@ function pane(el, id, role, key, test, on = {}) {
     el.innerHTML = `<div class="top"><span>${esc(fam ? v.family : kin ? v.backup : v.parent)}'s phone</span><span>${state}</span></div>
       <div class="vc ${folded ? "open" : ""}"><div class="bank-card ${fam ? "orange" : kin ? "metal" : "travel"}"><em>Vibe</em><i class="chip"></i><b>${esc(v.parent)}'s card</b></div><div class="slip"><span>Open for one payment</span><span class="left"></span></div><div class="lid"><div class="bank-card green"><em>Vibe</em><i class="chip"></i><b>${LOCK}${v.card?.last4 ? "···· " + esc(v.card.last4) : "Locked"}</b></div></div></div>
       <div class="side"><p class="state">${state}</p><p class="live note" aria-live="polite" hidden></p>${kin ? family(open, fam) : parent(open, t)}
-      ${test && !fam ? `<div class="row"><button class="btn dark pay">Try to pay $5</button></div>` : ""}<ul class="log">${logs()}</ul></div>`;
+      ${test && !fam ? `<div class="row"><button class="btn dark pay" data-n="${open && v.open || 5}">${open && v.open ? "Pay" : "Try to pay"} $${open && v.open || 5}</button>${open && v.open && v.card ? `<button class="btn dark pay" data-n="200">Shop tries $200</button>` : ""}</div>` : ""}<ul class="log">${logs()}</ul></div>`;
     const c = $(".vc", el);
     if (folded !== open) { folded = open; c.offsetWidth; requestAnimationFrame(() => c.classList.toggle("open", open)); }
     if (L) note(...L);
     if ($("[name=what]", el)) { if (keep) $("[name=what]", el).value = keep; if (much) $("[name=amount]", el).value = much; }
     wire(open);
   }
-  const logs = () => v.log.map(l => `<li><time>${time(l.at)}</time>${esc(l.text)}</li>`).join("");
+  const logs = () => v.log.map(l => `<li><time>${time(l.at)}</time><span>${esc(l.text)}${receipt(l.sig)}</span></li>`).join("");
   const parent = (open, t) => (open ? `<p class="big">${t.open}</p><button class="btn lock">${t.lock}</button>`
     : v.ask ? `<p class="big">${esc(t.asked)}</p><p class="note">${t.other}</p>`
     : `${v.due?.length ? `<div class="field"><b>${t.bills}</b>${v.due.map(b => `<button class="btn sun due" data-b="${b.id}">${esc(b.what)}, $${b.amount}</button>`).join("")}</div>` : ""}<form class="ask field"><label>${t.what}<input name="what" maxlength="140" required autocomplete="off"></label><label>${t.much}<input name="amount" inputmode="decimal" autocomplete="off"></label><button class="btn">${esc(t.ask)}</button></form>
        <div class="call field" hidden><p class="big">${t.phone}</p><div class="row"><button class="btn" data-c="1">${t.yes}</button><button class="btn dark" data-c="0">${t.no}</button></div></div>`)
     + `<div class="ease"><button data-big aria-pressed="${big}">${t.big}</button><button data-read>${t.read}</button><select aria-label="Language">${Object.entries(LANGS).map(([k, n]) => `<option value="${k}"${k === lang ? " selected" : ""}>${n}</option>`).join("")}</select></div>`;
   const cooling = () => v.ask?.cool > Date.now() + skew;
+  const adds = () => v.pay && v.card?.ready && v.ask?.amount ? load(v.card.balance, v.ask.amount) : 0;
+  // What a yes will do, before it is said.
+  const fund = () => { if (!v.pay || !v.card?.ready) return ""; const a = adds(), b = v.card.balance || 0, top = b + a; return `<div class="fund">${a ? `<p><span>From your Solana wallet</span><b>${usd(a)}</b><small>plus Vibed's fee</small></p>` : ""}<p><span>${v.ask.amount ? "On the card" : "No amount given. On the card"}</span><b>${usd(top)}</b><small>the most a shop can take</small></p></div>`; };
+  const steps = () => { const i = ["solana", "card", "open"].indexOf(v.step); return `<ol class="steps">${(v.step ? ["Paying from the wallet on Solana", "Loading the card", "Opening it"] : ["Opening it"]).map((t, n) => `<li class="${!v.step || n === i ? "now" : n < i ? "done" : ""}">${t}</li>`).join("")}</ol>`; };
   const other = by => by === "family" ? v.family : v.backup;
   const family = (open, fam) => (v.held ? `<div class="held"><p class="big">${esc(v.parent)} used the secret word.</p><p>The card is held. ${esc(v.parent)}'s screen looks normal. Call from another phone.</p>${fam ? `<button class="btn safe">${esc(v.parent)} is safe</button>` : ""}</div>` : "")
     + (v.code ? `<div class="field"><label>Payment code</label><div class="codes">${[...v.code].map(c => `<i>${esc(c)}</i>`).join("")}</div></div>` : "")
-    + (v.ask && !v.held ? `<p class="big">${esc(v.parent)} wants to pay${v.ask.amount ? " $" + v.ask.amount : ""}: ${esc(v.ask.what)}</p>${v.ask.signs.length ? `<ul class="signs">${v.ask.signs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${v.ask.yes.length ? `<p class="note good">${esc(v.ask.yes.map(other).join(" and "))} said yes.${v.ask.two ? " One more is needed." : ""}</p>` : v.ask.two ? `<p class="note">This one needs two people${v.backup ? `, you and ${esc(fam ? v.backup : v.family)}` : ""}.</p>` : ""}${cooling() ? `<div class="wait"><b class="cooling"></b><p>Nobody can open the card yet. Call ${esc(v.parent)} now.</p></div>` : v.ask.yes.includes(role) ? "" : `<div class="yes"></div>`}<button class="btn dark no">No, keep it locked</button>` : "")
-    + (open ? `<button class="btn lock">Lock it now</button>` : !v.ask && !v.held ? `<p class="big">Nothing to answer.</p>` : "")
+    + (v.lock === "opening" ? steps() : v.ask && !v.held ? `<p class="big">${esc(v.parent)} wants to pay${v.ask.amount ? " $" + v.ask.amount : ""}: ${esc(v.ask.what)}</p>${v.ask.signs.length ? `<ul class="signs">${v.ask.signs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${v.ask.yes.length ? `<p class="note good">${esc(v.ask.yes.map(other).join(" and "))} said yes.${v.ask.two ? " One more is needed." : ""}</p>` : v.ask.two ? `<p class="note">This one needs two people${v.backup ? `, you and ${esc(fam ? v.backup : v.family)}` : ""}.</p>` : ""}${cooling() ? `<div class="wait"><b class="cooling"></b><p>Nobody can open the card yet. Call ${esc(v.parent)} now.</p></div>` : v.ask.yes.includes(role) ? "" : `${fund()}<div class="yes"></div>`}<button class="btn dark no">No, keep it locked</button>` : "")
+    + (open ? `<button class="btn lock">Lock it now</button>` : !v.ask && !v.held && v.lock !== "opening" ? `<p class="big">Nothing to answer.</p>` : "")
     + (!fam ? "" : `<div class="field"><label>A yes lasts</label><div class="seg">${[1, 5, 10, 30].map(m => `<button data-m="${m}" class="${m === v.mins ? "on" : ""}">${m} min</button>`).join("")}</div></div>`)
-    + (fam && v.card?.ready ? `<button class="btn money">Add $20 in USDC</button>` : "");
+    + (fam && v.card?.ready && !v.pay ? `<button class="btn money">Add $20 in USDC</button>` : "");
   function wire() {
     const on = (s, f) => el.querySelectorAll(s).forEach(b => b.onclick = () => f(b));
     const f = $(".ask", el);
     if (f) f.onsubmit = e => { e.preventDefault(); f.hidden = true; $(".call", el).hidden = false; };
     on("[data-c]", b => { note(""); send({ t: "ask", what: f.what.value, amount: f.amount.value.replace(/[^\d.]/g, "") || 0, onCall: b.dataset.c === "1" }); f.reset(); f.hidden = false; $(".call", el).hidden = true; });
-    if ($(".yes", el)) { const q = v.ask.id; slide($(".yes", el), "Slide to say yes", h => { h.say("Opening"); send({ t: "yes", id: q }); }); }
+    if ($(".yes", el)) { const q = v.ask.id; slide($(".yes", el), "Slide to say yes", h => { if (!v.pay) { h.say("Opening"); return send({ t: "yes", id: q }); } slid = h; note(""); h.say("Checking the price"); me.then(pub => send({ t: "quote", id: q, pub })); }); }
     on(".no", () => send({ t: "no", id: v.ask.id })); on(".safe", () => send({ t: "safe" })); on(".lock", () => send({ t: "lock" }));
-    on("[data-m]", b => send({ t: "mins", mins: +b.dataset.m })); on(".pay", () => { note("Paying"); send({ t: "pay", amount: 5 }); }); on(".money", () => send({ t: "money", amount: 20 }));
+    on("[data-m]", b => send({ t: "mins", mins: +b.dataset.m })); on(".pay", b => { note("Paying"); send({ t: "pay", amount: +b.dataset.n }); }); on(".money", () => send({ t: "money", amount: 20 }));
     on(".due", b => send({ t: "bill", id: b.dataset.b }));
     on("[data-big]", () => { mem.set("big", big = !big); draw(); });
     on("[data-read]", () => { const call = $(".call", el), t = say(lang, v.family); const m = speak(v.lock === "open" ? t.open : v.ask ? `${t.asked} ${t.other}` : call && !call.hidden ? t.phone : `${t.sLocked}. ${t.what}`, lang); if (m) note(m); });
@@ -148,7 +163,7 @@ function dashboard(id, key) {
 const show = h => { app.hidden = false; app.innerHTML = h; };
 
 if (path === "/start") {
-  show(`<h1>Set up a card</h1><p>You decide. She pays.</p><form class="pane"><label class="field">Her name<input name="parent" placeholder="Mum" maxlength="24"></label><label class="field">Your name<input name="family" placeholder="Ada" maxlength="24"></label><label class="field">Secret word<input name="word" maxlength="24" autocomplete="off" placeholder="One word she would never use" pattern="\\s*\\S+\\s*"></label><p class="note">Tell her the word in person. If she types it, the card is held and you get an alarm.</p><p class="err"></p><button class="btn">Make the card</button></form>`);
+  show(`<h1>Set up a virtual card</h1><p>You decide. She pays.</p><form class="pane"><label class="field">Her name<input name="parent" placeholder="Mum" maxlength="24"></label><label class="field">Your name<input name="family" placeholder="Ada" maxlength="24"></label><label class="field">Secret word<input name="word" maxlength="24" autocomplete="off" placeholder="One word she would never use" pattern="\\s*\\S+\\s*"></label><p class="note">Tell her the word in person. If she types it, the card is held and you get an alarm.</p><p class="err"></p><button class="btn">Make the card</button></form>`);
   $("form").onsubmit = async e => {
     e.preventDefault(); const f = e.target, b = $("button", f); b.disabled = true;
     const [c, st] = await Promise.all([make({ parent: f.parent.value, family: f.family.value, word: f.word.value }), fetch("/api/status").then(r => r.json())]).catch(() => [{ error: "No connection. Try again." }]);
@@ -160,25 +175,27 @@ if (path === "/start") {
     $(".send").onclick = async ev => { try { if (navigator.share) await navigator.share({ title: "Your Latch card", url: her }); else { await navigator.clipboard.writeText(her); ev.target.textContent = "Link copied"; } } catch {} };
   };
 } else if (path === "/try") {
-  show(`<h1>Try to break it</h1><p>Pay while it is locked. Then ask, say yes on the other side, and pay again. The secret word here is kettle.</p><p class="note" id="st">Making a card</p><div class="two"><div class="pane" id="A"></div><div class="pane" id="B"></div></div><h2 class="mid">Ada's dashboard</h2><div id="D"></div><div class="pane" style="margin-top:22px"><h2>Use a second phone</h2><div class="qr"></div><p>Scan to be the one who says yes.</p></div>`);
+  show(`<h1>Try to break it</h1><p>Pay while it is locked. Then ask for $14, say yes on the other side, and let the shop try to take $200. The secret word here is kettle.</p><p class="note" id="st">Making a card</p><div class="two"><div class="pane" id="A"></div><div class="pane" id="B"></div></div><h2 class="mid">Ada's dashboard</h2><div id="D"></div><div class="pane" style="margin-top:22px"><h2>Use a second phone</h2><div class="qr"></div><p>Scan to be the one who says yes.</p></div>`);
   (async () => {
     let c; try { c = JSON.parse(sessionStorage.latch); } catch {}
     const [n, st] = await Promise.all([c || make({ parent: "Mum", family: "Ada", word: "kettle", mins: 1, rules: { cool: 1, wait: 1 } }), fetch("/api/status").then(r => r.json())]);
     if (n.error) return $("#st").textContent = n.error;
     try { sessionStorage.latch = JSON.stringify(n); } catch {}
-    $("#st").textContent = st.card === "vibed-test" ? "Card: Vibed test card. No real money." : "The card is not connected yet. This tests the lock only.";
+    $("#st").textContent = st.card === "vibed-test" ? "Vibed test card and Solana devnet. No real money." : "The card is not connected yet. This tests the lock only.";
     pane($("#A"), n.id, "parent", n.parent, true); const send = pane($("#B"), n.id, "family", n.family, true, { view: v => b.see(v), reply: r => b.reply(r) }), b = board($("#D"), n.id, m => send(m), qr); qr($(".qr"), link(n, "family"));
   })().catch(() => $("#st").textContent = "No connection. Reload to try again.");
 } else if (path.startsWith("/c/")) {
   const [r, k] = location.hash.slice(1).split(".");
   if (r === "f") dashboard(path.slice(3), k || "");
-  else { document.body.classList.add("nofoot"); show(`<div class="pane" id="A" style="margin:auto"><p>Connecting</p></div>`); pane($("#A"), path.slice(3), r === "b" ? "backup" : "parent", k || "", false); }
+  else { show(`<div class="pane" id="A" style="margin:auto"><p>Connecting</p></div>`); pane($("#A"), path.slice(3), r === "b" ? "backup" : "parent", k || "", false); }
+} else if (path === "/check") {
+  app.hidden = false; check(app);
 } else if (path === "/family") {
   const c = cards()[0];
   if (c) dashboard(c.id, c.key);
   else show(`<h1>Family</h1><p>No cards on this phone yet.</p><div class="row"><a class="btn" href="/start">Set up a card</a><a class="btn dark" href="/try">Try one first</a></div>`);
 } else {
-  home.hidden = false;
+  home.hidden = false; document.body.classList.add("landing");
   const hero = $(".hero");
   slide($("#heroHold"), "Slide to open", h => { h.say("Open"); setTimeout(() => { clunk(false); h.reset(); }, 2600); }, p => hero.style.setProperty("--o", p));
   const scan = () => { const s = signs($("#msg").value); $("#found").innerHTML = s.length ? s.map(x => `<li>${x}</li>`).join("") : `<li class="ok">No pressure found. Still ask.</li>`; };

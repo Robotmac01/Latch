@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Latch. Mum's card asks you first.</title>
+<title>Latch. Mum's virtual card asks you first.</title>
+<meta property="og:title" content="Latch. Mum's virtual card asks you first."><meta property="og:description" content="It stays locked until someone she trusts says yes.">
 <meta name="description" content="A virtual card that stays locked until someone she trusts says yes.">
 <meta name="theme-color" content="#f9f8f1">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23004d2b'/%3E%3Crect x='5' y='13' width='22' height='6' rx='3' fill='%23f0c060'/%3E%3C/svg%3E">
@@ -12,13 +13,13 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="nav"><a class="logo" href="/"><i></i>latch</a><nav><a href="/#how">How it works</a><a href="/family">Dashboard</a><a href="/try">Test it</a><a class="btn small" href="/start">Set up a card</a></nav></header>
+<header class="nav"><a class="logo" href="/"><i></i>latch</a><nav><a href="/#how">How it works</a><a href="/check">Is it a scam?</a><a href="/family">Dashboard</a><a href="/try">Test it</a><a class="btn small" href="/start">Set up a card</a></nav></header>
 <main id="app" hidden></main>
 <div id="home" hidden>
 <section class="track"><div class="cards-section"><div class="section-layout">
   <div class="copy-panel">
     <svg class="scribble" viewBox="0 0 300 190" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M4 22c40-3 78 3 118 0s92-2 150 1"/><path d="M2 94c34 2 70-3 110-1s98 1 176-1"/><path d="M6 170c52-4 96 2 150-1s84-3 132 1l5-5"/><circle cx="0" cy="22" r="10" fill="#f9f8f1"/><circle cx="0" cy="93" r="10" fill="#f9f8f1"/><circle cx="0" cy="168" r="11" fill="#f9f8f1"/></svg>
-    <div class="copy"><h1>Mum's card asks you first.</h1><p>It stays locked until you say yes. One yes, one payment, then it locks again.</p><div class="row"><a class="btn" href="/start">Set up a card</a><a class="btn line" href="/try">Try to break it</a></div></div>
+    <div class="copy"><h1>Mum's virtual card asks you first.</h1><p>It stays locked until you say yes. One yes loads one amount, for one payment.</p><div class="row"><a class="btn go" href="/start">Set up a card</a><a class="btn line" href="/try">Try to break it</a></div></div>
   </div>
   <div class="graphic" aria-hidden="true"><div class="card-carrier"><div class="stack-space">
     <div class="travel-shadow"><div class="card-layer layer-0"><div class="bank-card travel"><em>Vibe</em><i class="chip"></i><b>Mum's card</b></div></div>
@@ -33,7 +34,7 @@
   <h2>Scammers rush her. Now it has to wait for you.</h2>
   <div class="tiles">
     <article><div class="tile t1"><div class="mc back2"></div><div class="mc back1"></div><div class="mc"><span><i></i>Locked</span><b>Vibe</b><em>Mum</em></div></div><h3>Locked by default</h3><p>Slide to open it. A tap does nothing.</p></article>
-    <article><div class="tile t2"><form id="scan"><label for="msg">Message</label><textarea id="msg" rows="6" maxlength="600">This is your bank officer. Your account is blocked. Send the OTP right now and don't tell anyone.</textarea></form><ul id="found"></ul></div><h3>Spot the pressure</h3><p>Paste any message she got. It stays on your phone.</p></article>
+    <article><div class="tile t2"><form id="scan"><label for="msg">Message</label><textarea id="msg" rows="6" maxlength="600">This is your bank officer. Your account is blocked. Send the OTP right now and don't tell anyone.</textarea></form><ul id="found"></ul></div><h3>Spot the pressure</h3><p>Paste any message she got. It stays on your phone.</p><a class="btn line go" href="/check">Check a message</a></article>
     <article><div class="tile t3"><div class="sheet"><div class="two2"><span>What for<b>Light bill</b></span><span>How much<b>$14.00</b></span></div><div class="tog"><i></i>Someone is on the phone with me</div><div class="inner"><span>Send to<b>Ada</b></span></div></div></div><h3>One question before every ask</h3><p>Is someone on the phone telling you to pay? You see her answer first.</p></article>
     <article><div class="tile t4"><table><tr><th>Asked</th><th>For</th><th>Amount</th><th>Answer</th></tr><tr class="al"><td>14:06</td><td>Money for the kettle</td><td>$200</td><td>Alarm</td></tr><tr><td>11:20</td><td>Light bill</td><td>$14</td><td>Yes</td></tr><tr><td>09:41</td><td>Shoes for Tobi</td><td>$22</td><td>Yes</td></tr><tr class="bl"><td>08:15</td><td>Airtime</td><td>$5</td><td>Yes</td></tr><tr class="bl"><td>07:50</td><td>Bread and eggs</td><td>$6</td><td>Yes</td></tr></table></div><h3>A secret word only you two know</h3><p>She uses it in a normal request. Her screen looks normal. You get the alarm.</p></article>
   </div>
@@ -45,18 +46,18 @@
     <article><div class="fig f1"><i>A</i><i>T</i><b>$250</b></div><h3>Two people for big amounts</h3><p>One of you can be fooled. Both is harder.</p></article>
     <article><div class="fig f2"><b>9:41</b><span></span></div><h3>Cooling off</h3><p>Someone on the phone? Nobody can open the card for 10 minutes.</p></article>
     <article><div class="fig f3"><p>Light<b>$14</b></p><p>Rent<b>$90</b></p></div><h3>Regular bills</h3><p>Say yes once. She pays it herself every month.</p></article>
-    <article><div class="fig f4"><span></span><span></span></div><h3>Daily and monthly limits</h3><p>They hold even after a yes.</p></article>
+    <article><div class="fig f4"><b>$14</b><i></i><b>$14</b></div><h3>Pay on yes</h3><p>The card stays near empty. Your yes loads only what she asked for, from your Solana wallet.</p></article>
     <article><div class="fig f5"><b>22:00</b><b>06:00</b></div><h3>Quiet hours</h3><p>Nobody opens it alone at night.</p></article>
     <article><div class="fig f6"><b>Yes</b><b>Bẹ́ẹ̀ni</b><b>Ee</b><b>Eh</b></div><h3>Her language, big buttons</h3><p>English, Pidgin, Yorùbá, Igbo and Hausa.</p></article>
   </div>
-  <a class="btn" href="/family">Open the dashboard</a>
+  <a class="btn go" href="/family">Open the dashboard</a>
 </section>
 
-<section class="hero"><div class="door shut"></div><div class="door ajar"></div><div class="in"><h2>You keep the key.</h2><div id="heroHold"></div><a class="btn sun" href="/try">Test it with two phones</a></div></section>
+<section class="hero"><div class="door shut"></div><div class="door ajar"></div><div class="in"><h2>You keep the key.</h2><div id="heroHold"></div><a class="btn sun go" href="/try">Test it with two phones</a></div></section>
 </div>
 
 <footer>
-  <div class="ft"><p>Ask before you pay.</p><nav><a href="/start">Set up a card</a><a href="/family">Dashboard</a><a href="/try">Test it</a><a href="/#how">How it works</a></nav><nav><a href="https://x.com/metaversemavin" rel="noopener">X</a><a href="https://vibed.cards" rel="noopener">Cards by Vibed</a></nav></div>
+  <div class="ft"><p>Ask before you pay.</p><nav><a href="/start">Set up a card</a><a href="/family">Dashboard</a><a href="/check">Is it a scam?</a><a href="/try">Test it</a><a href="/#how">How it works</a></nav><nav><a href="https://x.com/metaversemavin" rel="noopener">X</a><a href="https://vibed.cards" rel="noopener">Cards by Vibed</a></nav></div>
   <button class="mark" id="mark" aria-label="Lock the word latch"><span class="bolt"></span><b>l</b><b>a</b><b>t</b><b>c</b><b>h</b></button>
   <small>2026 Latch. Photos from Unsplash: Akshika Singh, Jan Tinneberg, Lorna Abwonji.</small>
 </footer>
