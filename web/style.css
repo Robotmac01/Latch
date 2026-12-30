@@ -37,7 +37,7 @@ a{color:inherit}ul,ol{list-style:none;padding:0}
 .travel{background-position:18% 45%}.metal{background-position:52% 40%}.orange{background-position:100% 40%}
 .green{background:radial-gradient(circle at 78% 24%,#c6da4e 0 13%,#0000 13.3%),radial-gradient(circle at 78% 24%,#0000 0 19%,#c6da4e 19.3% 23%,#0000 23.3%),radial-gradient(circle at 16% 96%,#c6da4e 0 17%,#0000 17.3%),radial-gradient(circle at 16% 96%,#0000 0 24%,#c6da4e 24.3% 28%,#0000 28.3%),#4a8767}
 .chip{position:absolute;top:38%;left:10%;width:17%;aspect-ratio:1.3;border-radius:14%;background:linear-gradient(90deg,#0000 32%,#6b665a 32% 34%,#0000 34% 66%,#6b665a 66% 68%,#0000 68%),linear-gradient(#0000 32%,#6b665a 32% 34%,#0000 34% 66%,#6b665a 66% 68%,#0000 68%),#e9e4d6}
-.bank-card>b{position:absolute;right:5%;bottom:7%;font:800 6.2cqw Gabarito,Arial,sans-serif;background:#000;padding:.1em .45em;border-radius:.3em}
+.bank-card>em{position:absolute;left:5%;top:7%;font:800 9cqw/1.1 Gabarito,Arial,sans-serif;letter-spacing:-.02em;background:#000;padding:.06em .4em .1em;border-radius:.25em}.bank-card>b{position:absolute;right:5%;bottom:7%;font:800 6.2cqw Gabarito,Arial,sans-serif;background:#000;padding:.1em .45em;border-radius:.3em}
 .travel-shadow{position:absolute;inset:0;transform-style:preserve-3d}
 .travel-shadow .bank-card{box-shadow:inset 0 0 0 1px #0000000f,0 12px 30px #0000001a,0 58px 44px -3px #0000000d}
 .transactions{position:absolute;top:100%;width:100%;padding-top:6px;display:flex;flex-direction:column;gap:6px;z-index:-1}

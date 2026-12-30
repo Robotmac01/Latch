@@ -75,7 +75,7 @@ function pane(el, id, role, key, test) {
     sig = s;
     const state = open ? "Open" : v.lock === "locking" ? (v.card && !v.card.ready ? "Making the card" : "Locking") : v.lock === "opening" ? "Opening" : "Locked";
     el.innerHTML = `<div class="top"><span>${esc(fam ? v.family : v.parent)}'s phone</span><span>${state}</span></div>
-      <div class="vc ${folded ? "open" : ""}"><div class="bank-card ${fam ? "orange" : "travel"}"><i class="chip"></i><b>${esc(v.parent)}'s card</b></div><div class="slip"><span>Open for one payment</span><span class="left"></span></div><div class="lid"><div class="bank-card green"><i class="chip"></i><u></u><b>${v.card?.last4 ? "···· " + esc(v.card.last4) : "Locked"}</b></div></div></div>
+      <div class="vc ${folded ? "open" : ""}"><div class="bank-card ${fam ? "orange" : "travel"}"><em>Vibe</em><i class="chip"></i><b>${esc(v.parent)}'s card</b></div><div class="slip"><span>Open for one payment</span><span class="left"></span></div><div class="lid"><div class="bank-card green"><em>Vibe</em><i class="chip"></i><u></u><b>${v.card?.last4 ? "···· " + esc(v.card.last4) : "Locked"}</b></div></div></div>
       <p class="live note" aria-live="polite" hidden></p>${fam ? family(open) : parent(open)}
       ${test && !fam ? `<div class="row"><button class="btn dark pay">Try to pay $5</button></div>` : ""}<ul class="log">${logs()}</ul>`;
     const c = $(".vc", el);
