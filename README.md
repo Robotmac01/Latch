@@ -1,9 +1,9 @@
 # Latch
 
-The card scammers can't rush. A virtual card for a parent, a grandparent or anyone you look after, locked until someone they trust says yes.
+The card scammers can't rush. A virtual card for anyone you look after: a parent, a grandparent, a brother, a friend. It stays locked until someone they trust says yes.
 
 **Live:** https://latch.mobin-api.workers.dev
-**Video, 66 seconds:** [docs/latch-demo.mp4](docs/latch-demo.mp4)
+**Video, 74 seconds:** [docs/latch-demo.mp4](docs/latch-demo.mp4)
 **Track:** Cards, Vibed Hackathon
 
 ![The home page, with the card open for one $14 payment](docs/img/home.jpg)
@@ -14,7 +14,7 @@ The card scammers can't rush. A virtual card for a parent, a grandparent or anyo
 | --- | --- |
 | A payment is blocked while the card is locked | https://latch.mobin-api.workers.dev/try |
 | The person who pays cannot say yes to themselves | `test/rules.test.js`, `test/e2e.mjs` |
-| A yes moves money on Solana devnet, and only what was asked | $14 asked, card held $5, $9.45 moved ($9 and Vibed's fee): [receipt 1](https://explorer.solana.com/tx/2Uyn7dceYjcfRL1AREowwGygGo62Ws9PWCn5zzcmapDrHEcde4ehMbZaudtSfHwRCcMMpayxdqndUhFtk5GB6usc?cluster=devnet), [receipt 2](https://explorer.solana.com/tx/3sk7nxsBWFH8hLRQSDRCiCiUB6UCQib9R8XRW2vRQ7hLBEBFWpUJ81MN8xS2yBaZfYa2qShXfbbWxrHVjphAV5X2?cluster=devnet). Or make your own on `/try` |
+| A yes moves money on Solana devnet, and only what was asked | $14 asked, card held $5, $9.45 moved ($9 and Vibed's fee): [receipt 1](https://explorer.solana.com/tx/2Uyn7dceYjcfRL1AREowwGygGo62Ws9PWCn5zzcmapDrHEcde4ehMbZaudtSfHwRCcMMpayxdqndUhFtk5GB6usc?cluster=devnet), [receipt from the video](https://explorer.solana.com/tx/BQcM4tUzpxYPXiULGzvsb7LfCcnWvdXj4pidiXtDjk7nnA5KTkQ4qoLq1TJbUhtjqtsdpN5akGqxCfWBMejjph7?cluster=devnet), [receipt 2](https://explorer.solana.com/tx/3sk7nxsBWFH8hLRQSDRCiCiUB6UCQib9R8XRW2vRQ7hLBEBFWpUJ81MN8xS2yBaZfYa2qShXfbbWxrHVjphAV5X2?cluster=devnet). Or make your own on `/try` |
 | A shop that tries $200 after a $14 yes is declined | `/try`, press **Shop tries $200** |
 | One yes is good for one payment | `/try`, then pay twice |
 | Anyone can check a message, no card needed | https://latch.mobin-api.workers.dev/check |
@@ -23,15 +23,15 @@ The card scammers can't rush. A virtual card for a parent, a grandparent or anyo
 
 ## For judges
 
-1. Open `/try`. Press **Try to pay $5**. It is blocked.
-2. Ask for $14 on Mum's side.
+1. Open `/try` and pick who the card is for. Press **Try to pay $5**. It is blocked.
+2. Ask for $14 on their side.
 3. Slide to say yes on Ada's side. A tap does nothing. Open the Solana receipt.
 4. Press **Shop tries $200**. Declined. Press **Pay $14**. It works once, then locks.
 5. Ask for "money for the kettle". Compare the two screens.
 
-| The shop tries $200 | She uses the secret word |
+| The shop tries $200 | They use the secret word |
 | --- | --- |
-| ![Vibed declines $200](docs/img/200-declined.jpg) | ![Her screen is normal, the family gets an alarm](docs/img/secret-word.jpg) |
+| ![Vibed declines $200](docs/img/200-declined.jpg) | ![Their screen is normal, the family gets an alarm](docs/img/secret-word.jpg) |
 
 ## The problem
 
@@ -89,7 +89,7 @@ On mainnet the same transfer would go to the address Vibed returns for each paym
 ## What runs where
 
 ```
-Mum's phone --+                      +-- Vibed Cards API
+Their phone --+                      +-- Vibed Cards API
               +-- Cloudflare Worker -+
 Ada's phone --+    one lock per      +-- Telegram
                    family, own timer

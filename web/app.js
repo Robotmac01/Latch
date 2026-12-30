@@ -203,7 +203,7 @@ function door(why) {
 }
 
 if (path === "/start") {
-  show(`<h1>Set up a virtual card</h1><p>For a parent, a grandparent, anyone you look after.</p><form class="pane"><label class="field">Name on the card<input name="owner" required placeholder="First and last name" maxlength="30" autocomplete="off" pattern="\\s*\\S+\\s+\\S.*" title="First and last name"></label><label class="field">What you call them<input name="parent" placeholder="Mum, Dad, Grandma" maxlength="24"></label><label class="field">Your name<input name="family" placeholder="Ada" maxlength="24"></label><label class="field">Secret word<input name="word" maxlength="24" autocomplete="off" placeholder="One word they would never use" pattern="\\s*\\S+\\s*"></label><p class="note">Tell them the word in person. If they type it, the card is held and you get an alarm.</p><p class="err"></p><button class="btn">Make the card</button></form>`);
+  show(`<h1>Set up a virtual card</h1><p>For anyone you look after.</p><form class="pane"><label class="field">Name on the card<input name="owner" required placeholder="First and last name" maxlength="30" autocomplete="off" pattern="\\s*\\S+\\s+\\S.*" title="First and last name"></label><label class="field">What you call them<input name="parent" placeholder="Mum, Dad, Grandma" maxlength="24"></label><label class="field">Your name<input name="family" placeholder="Ada" maxlength="24"></label><label class="field">Secret word<input name="word" maxlength="24" autocomplete="off" placeholder="One word they would never use" pattern="\\s*\\S+\\s*"></label><p class="note">Tell them the word in person. If they type it, the card is held and you get an alarm.</p><p class="err"></p><button class="btn">Make the card</button></form>`);
   $("form").onsubmit = async e => {
     e.preventDefault(); const f = e.target, b = $("button", f); b.disabled = true;
     const [c, st] = await Promise.all([make({ owner: f.owner.value, parent: f.parent.value || f.owner.value.trim().split(/\s+/)[0], family: f.family.value, word: f.word.value }), fetch("/api/status").then(r => r.json())]).catch(() => [{ error: "No connection. Try again." }]);
@@ -218,12 +218,15 @@ if (path === "/start") {
     $(".send").onclick = async ev => { try { if (navigator.share) await navigator.share({ title: "Your Latch card", url: her }); else { await navigator.clipboard.writeText(her); ev.target.textContent = "Link copied"; } } catch {} };
   };
 } else if (path === "/try") {
-  show(`<h1>Try to break it</h1><p>Pay while it is locked. Then ask for $14, say yes on the other side, and let the shop try to take $200. The secret word here is kettle.</p><p class="note" id="st">Making a card</p><div class="two"><div class="pane" id="A"></div><div class="pane" id="B"></div></div><h2 class="mid">Ada's dashboard</h2><div id="D"></div><div class="pane" style="margin-top:22px"><h2>Use a second phone</h2><div class="qr"></div><p>Scan to be the one who says yes.</p></div>`);
+  // The same card for different people. Each one gets a card of their own.
+  const FOR = { parent: ["A parent", "Samuel Obi"], grandparent: ["A grandparent", "Ruth Bello"], brother: ["A brother", "David Musa"], friend: ["A friend", "Grace Adeyemi"] }, q = new URLSearchParams(location.search).get("for"), who = Object.hasOwn(FOR, q) ? q : "parent", slot = "latch." + who;
+  show(`<h1>Try to break it</h1><div class="seg who" role="group" aria-label="Who is the card for?">${Object.entries(FOR).map(([k, [t]]) => `<button data-for="${k}" class="${k === who ? "on" : ""}" aria-pressed="${k === who}">${t}</button>`).join("")}</div><p>Pay while it is locked. Then ask for $14, say yes on the other side, and let the shop try to take $200. The secret word here is kettle.</p><p class="note" id="st">Making a card</p><div class="two"><div class="pane" id="A"></div><div class="pane" id="B"></div></div><h2 class="mid">Ada's dashboard</h2><div id="D"></div><div class="pane" style="margin-top:22px"><h2>Use a second phone</h2><div class="qr"></div><p>Scan to be the one who says yes.</p></div>`);
+  app.querySelectorAll("[data-for]").forEach(b => b.onclick = () => { if (b.dataset.for !== who) location.href = "/try?for=" + b.dataset.for; });
   (async () => {
-    let c; try { c = JSON.parse(sessionStorage.latch); } catch {}
-    const [n, st] = await Promise.all([c || make({ owner: "Grace Adeyemi", parent: "Mum", family: "Ada", word: "kettle", mins: 1, rules: { cool: 1, wait: 1 } }), fetch("/api/status").then(r => r.json())]);
+    let c; try { c = JSON.parse(sessionStorage[slot]); } catch {}
+    const [n, st] = await Promise.all([c || make({ owner: FOR[who][1], parent: FOR[who][1].split(" ")[0], family: "Ada", word: "kettle", mins: 1, rules: { cool: 1, wait: 1 } }), fetch("/api/status").then(r => r.json())]);
     if (n.error) return $("#st").textContent = n.error;
-    try { sessionStorage.latch = JSON.stringify(n); } catch {}
+    try { sessionStorage[slot] = JSON.stringify(n); } catch {}
     $("#st").textContent = st.card === "vibed-test" ? "Vibed test card and Solana devnet. No real money." : "The card is not connected yet. This tests the lock only.";
     pane($("#A"), n.id, "parent", n.parent, true); const send = pane($("#B"), n.id, "family", n.family, true, { view: v => b.see(v), reply: r => b.reply(r) }), b = board($("#D"), n.id, m => send(m), qr); qr($(".qr"), link(n, "family"));
   })().catch(() => $("#st").textContent = "No connection. Reload to try again.");

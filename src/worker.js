@@ -441,7 +441,7 @@ export default {
       if (!(await hub.hit(req.headers.get("cf-connecting-ip") || "local"))) return json({ error: "Too many cards from here. Try again in an hour." }, 429);
       const b = await req.json().catch(() => ({})), name = (x, d) => String(x || d).replace(/[<>]/g, "").trim().slice(0, 24) || d;
       const id = rnd(5);
-      return json(await circle(id).create({ id, parent: name(b.parent, "Mum"), owner: String(b.owner || ""), family: name(b.family, "Ada"), word: String(b.word || "").slice(0, 24), mins: Number(b.mins), tz: String(b.tz || ""), rules: b.rules && typeof b.rules === "object" ? b.rules : undefined }));
+      return json(await circle(id).create({ id, parent: name(b.parent, "Grace"), owner: String(b.owner || ""), family: name(b.family, "Ada"), word: String(b.word || "").slice(0, 24), mins: Number(b.mins), tz: String(b.tz || ""), rules: b.rules && typeof b.rules === "object" ? b.rules : undefined }));
     }
     const ws = p.match(/^\/ws\/([0-9a-f]{10})$/);
     if (ws) {
