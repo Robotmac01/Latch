@@ -21,27 +21,29 @@ function clunk(open) {
   navigator.vibrate?.(open ? [20, 40, 60] : 90);
 }
 
-// Press and hold to draw the bolt. A quick tap never opens the card.
-function hold(el, label, done, on) {
-  el.innerHTML = `<button class="hold" type="button"><i></i><span>${esc(label)}</span></button>`;
-  const b = $("button", el), sp = $("span", b), MS = 1100;
-  let start = 0, p = 0, raf, busy = false;
-  const set = x => { p = x; b.style.setProperty("--p", x); on?.(x); };
-  const loop = now => {
-    if (start) set(Math.min(1, (now - start) / MS)); else set(Math.max(0, p - .06));
-    if (start && p >= 1) { start = 0; busy = true; b.classList.add("on"); clunk(true); done({ say: t => sp.textContent = t, reset() { busy = false; b.classList.remove("on"); sp.textContent = label; raf = requestAnimationFrame(loop); } }); return; }
-    if (start || p > 0) raf = requestAnimationFrame(loop);
+// Slide to open. A tap does nothing. The right arrow key works too.
+const ARROW = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>`, TICK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 13 4 4L19 7"/></svg>`;
+function slide(el, label, done, on) {
+  el.innerHTML = `<div class="slide" role="slider" tabindex="0" aria-label="${esc(label)}. Use the right arrow key." aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i><span>${esc(label)}</span><b>${ARROW}</b></div>`;
+  const t = $(".slide", el), knob = $("b", t), sp = $("span", t);
+  let p = 0, from = null, busy = false;
+  const set = x => { p = Math.max(0, Math.min(1, x)); t.style.setProperty("--p", p); t.setAttribute("aria-valuenow", Math.round(p * 100)); on?.(p); };
+  const end = () => {
+    if (from === null && p < 1) return; from = null; t.classList.remove("drag");
+    if (p < .92) return set(0);
+    set(1); busy = true; t.classList.add("on"); knob.innerHTML = TICK; clunk(true);
+    done({ say: x => sp.textContent = x, reset() { busy = false; t.classList.remove("on"); knob.innerHTML = ARROW; sp.textContent = label; set(0); } });
   };
-  const down = e => { if (busy || start) return; e.preventDefault(); start = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); };
-  const up = () => { start = 0; };
-  b.addEventListener("pointerdown", e => { b.setPointerCapture?.(e.pointerId); down(e); });
-  ["pointerup", "pointercancel", "blur"].forEach(k => b.addEventListener(k, up));
-  b.addEventListener("keydown", e => { if ([" ", "Enter"].includes(e.key)) down(e); });
-  b.addEventListener("keyup", up); b.addEventListener("contextmenu", e => e.preventDefault());
+  knob.addEventListener("pointerdown", e => { if (busy) return; e.preventDefault(); knob.setPointerCapture(e.pointerId); from = e.clientX; t.classList.add("drag"); });
+  knob.addEventListener("pointermove", e => { if (from !== null) set((e.clientX - from) / (t.clientWidth - knob.offsetWidth - 12)); });
+  ["pointerup", "pointercancel"].forEach(k => knob.addEventListener(k, end));
+  t.addEventListener("keydown", e => { if (busy) return; if (e.key === "ArrowRight") { e.preventDefault(); set(p + .2); if (p >= .99) end(); } else if (e.key === "ArrowLeft") { e.preventDefault(); set(p - .2); } });
+  t.addEventListener("blur", () => { if (!busy && from === null) set(0); });
 }
 
 const time = t => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 
+const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>`;
 // Small choices this phone remembers.
 const mem = { get(k, d) { try { return JSON.parse(localStorage["latch." + k]) ?? d; } catch { return d; } }, set(k, v) { try { localStorage["latch." + k] = JSON.stringify(v); } catch {} } };
 
@@ -83,7 +85,7 @@ function pane(el, id, role, key, test, on = {}) {
     const state = open ? t.sOpen : v.lock === "locking" ? (v.card && !v.card.ready ? "Making the card" : "Locking") : v.lock === "opening" ? "Opening" : t.sLocked;
     el.classList.toggle("huge", big && !kin);
     el.innerHTML = `<div class="top"><span>${esc(fam ? v.family : kin ? v.backup : v.parent)}'s phone</span><span>${state}</span></div>
-      <div class="vc ${folded ? "open" : ""}"><div class="bank-card ${fam ? "orange" : kin ? "metal" : "travel"}"><em>Vibe</em><i class="chip"></i><b>${esc(v.parent)}'s card</b></div><div class="slip"><span>Open for one payment</span><span class="left"></span></div><div class="lid"><div class="bank-card green"><em>Vibe</em><i class="chip"></i><u></u><b>${v.card?.last4 ? "···· " + esc(v.card.last4) : "Locked"}</b></div></div></div>
+      <div class="vc ${folded ? "open" : ""}"><div class="bank-card ${fam ? "orange" : kin ? "metal" : "travel"}"><em>Vibe</em><i class="chip"></i><b>${esc(v.parent)}'s card</b></div><div class="slip"><span>Open for one payment</span><span class="left"></span></div><div class="lid"><div class="bank-card green"><em>Vibe</em><i class="chip"></i><b>${LOCK}${v.card?.last4 ? "···· " + esc(v.card.last4) : "Locked"}</b></div></div></div>
       <div class="side"><p class="state">${state}</p><p class="live note" aria-live="polite" hidden></p>${kin ? family(open, fam) : parent(open, t)}
       ${test && !fam ? `<div class="row"><button class="btn dark pay">Try to pay $5</button></div>` : ""}<ul class="log">${logs()}</ul></div>`;
     const c = $(".vc", el);
@@ -111,7 +113,7 @@ function pane(el, id, role, key, test, on = {}) {
     const f = $(".ask", el);
     if (f) f.onsubmit = e => { e.preventDefault(); f.hidden = true; $(".call", el).hidden = false; };
     on("[data-c]", b => { note(""); send({ t: "ask", what: f.what.value, amount: f.amount.value.replace(/[^\d.]/g, "") || 0, onCall: b.dataset.c === "1" }); f.reset(); f.hidden = false; $(".call", el).hidden = true; });
-    if ($(".yes", el)) { const q = v.ask.id; hold($(".yes", el), "Hold to say yes", h => { h.say("Opening"); send({ t: "yes", id: q }); }); }
+    if ($(".yes", el)) { const q = v.ask.id; slide($(".yes", el), "Slide to say yes", h => { h.say("Opening"); send({ t: "yes", id: q }); }); }
     on(".no", () => send({ t: "no", id: v.ask.id })); on(".safe", () => send({ t: "safe" })); on(".lock", () => send({ t: "lock" }));
     on("[data-m]", b => send({ t: "mins", mins: +b.dataset.m })); on(".pay", () => { note("Paying"); send({ t: "pay", amount: 5 }); }); on(".money", () => send({ t: "money", amount: 20 }));
     on(".due", b => send({ t: "bill", id: b.dataset.b }));
@@ -178,7 +180,7 @@ if (path === "/start") {
 } else {
   home.hidden = false;
   const hero = $(".hero");
-  hold($("#heroHold"), "Hold to open", h => { h.say("Open"); setTimeout(() => { clunk(false); h.reset(); }, 2600); }, p => hero.style.setProperty("--o", p));
+  slide($("#heroHold"), "Slide to open", h => { h.say("Open"); setTimeout(() => { clunk(false); h.reset(); }, 2600); }, p => hero.style.setProperty("--o", p));
   const scan = () => { const s = signs($("#msg").value); $("#found").innerHTML = s.length ? s.map(x => `<li>${x}</li>`).join("") : `<li class="ok">No pressure found. Still ask.</li>`; };
   $("#msg").oninput = scan; $("#scan").onsubmit = e => e.preventDefault(); scan();
   // Relay's own timeline: three cards fold in turn, the last one lifts, the slips slide out.

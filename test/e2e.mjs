@@ -4,13 +4,15 @@ import { createHmac } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import assert from "node:assert/strict";
-const calls = [], cards = {}, sent = []; let failFreeze = 0;
+const calls = [], cards = {}, sent = []; let failFreeze = 0, broke = false, made = 0;
 createServer((q, r) => { let b = ""; q.on("data", d => b += d).on("end", () => {
   const j = b ? JSON.parse(b) : {}, out = (o, c = 200) => { r.writeHead(c, { "content-type": "application/json" }); r.end(JSON.stringify(o)); };
   if (q.url.startsWith("/bot")) { const m = q.url.split("/").pop(); sent.push([m, j]); return out(m === "getMe" ? { ok: true, result: { username: "latch_test_bot" } } : { ok: true }); }
   calls.push(q.method + " " + q.url);
-  if (q.url === "/cards") { cards.c1 = { id: "c1", last4: "4242", balance_usd: 0, frozen: false }; return out({ card: cards.c1 }); }
+  if (q.url === "/sandbox/reset") { broke = false; for (const k in cards) delete cards[k]; return out({ ok: true }); }
+  if (q.url === "/cards") { if (broke) return out({ error: { message: "INSUFFICIENT_BALANCE" } }, 402); const id = "c" + ++made; cards[id] = { id, last4: "424" + made, balance_usd: 0, frozen: false }; return out({ card: cards[id] }); }
   const [, , id, op] = q.url.split("/"), c = cards[q.url.includes("sandbox") ? q.url.split("/")[3] : id];
+  if (!c) return out({ error: { message: "No such card" } }, 404);
   if (/topup$/.test(q.url)) { c.balance_usd += j.amount; return out({ status: "processing" }); }
   if (/unfreeze$/.test(q.url)) { c.frozen = false; return out({ status: "active" }); }
   if (/freeze$/.test(q.url)) { if (failFreeze-- > 0) return out({ error: "busy" }, 503); c.frozen = true; return out({ status: "frozen" }); }
@@ -60,6 +62,9 @@ try {
   await until(() => mum.v.lock === "open", "Telegram yes"); ok("ask and answer work in Telegram");
   await got(mum, { t: "lock" }); await until(() => mum.v.lock === "locked", "locked");
   await got(mum, { t: "ask", what: "Transfer", amount: 5, onCall: true }); await until(() => ada.v.ask, "ask"); assert.match((await got(ada, { t: "yes", id: ada.v.ask.id })).error, /Cooling off/); assert.ok(!JSON.stringify(mum.v).match(/cool/i)); await got(ada, { t: "no", id: ada.v.ask.id }); await until(() => ada.v.stops.length, "counted"); ok("someone on the phone: nobody can open it, and a no is counted as stopped");
+  broke = true; const d = await (await fetch(U + "/api/new", { method: "POST", body: JSON.stringify({ parent: "Dad", family: "Ada" }) })).json(), dad = async m => (await fetch(`${U}/api/c/${d.id}`, { method: "POST", body: JSON.stringify({ key: d.parent, m }) })).json();
+  await until(async () => (await dad()).v.card.ready, "refill", 25000); ok("when the test money runs out it starts again by itself");
+  assert.ok((await pay()).error); await until(() => mum.v.card.ready && mum.v.lock === "locked", "renewed", 25000); assert.equal(mum.v.card.last4, "4243"); assert.equal((await pay()).ok, false); ok("older cards are made again, and stay locked");
   if (process.argv[2] === "--time") { await until(() => ada.v.lock === "locked", "x"); await until(() => mum.v.lock === "locked", "timer", 70000); ok("locks by itself after 1 minute"); }
   console.log("all good");
 } catch (e) { console.error(e, logs.slice(-1500)); process.exitCode = 1; }

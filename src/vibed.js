@@ -13,14 +13,15 @@ export function vibed(env) {
   };
   return {
     test: env.VIBED_KEY.startsWith("vbd_test_"),
-    issue: (ref, name) => call("POST", "/cards", { type: "online", email: `${ref}@latch.card`, name, client_ref: ref }, ref + "-issue"),
-    topup: (id, amount, ref) => call("POST", `/cards/${id}/topup`, { amount }, ref + "-topup"),
+    issue: (ref, name, gen = "") => call("POST", "/cards", { type: "online", email: `${ref}@latch.card`, name, client_ref: ref }, ref + "-issue" + gen),
+    topup: (id, amount, ref, gen = "") => call("POST", `/cards/${id}/topup`, { amount }, ref + "-topup" + gen),
     activate: id => call("POST", `/sandbox/cards/${id}/activate`),
     get: id => call("GET", `/cards/${id}`),
     freeze: id => call("POST", `/cards/${id}/freeze`),
     unfreeze: id => call("POST", `/cards/${id}/unfreeze`),
     buy: (id, amount_usd, merchant) => call("POST", `/sandbox/cards/${id}/transactions`, { amount_usd, merchant, outcome: "approved" }),
     history: id => call("GET", `/cards/${id}/transactions`),
+    reset: () => call("POST", "/sandbox/reset"),
     checkout: (card_id, amount_usd, client_ref) => call("POST", "/payments", { type: "topup", card_id, amount_usd, client_ref })
   };
 }

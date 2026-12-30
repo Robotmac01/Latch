@@ -96,7 +96,14 @@ export class Circle extends DurableObject {
     } catch (e) {
       console.log(cmd, e.message);
       if (cmd === "unfreeze") await this.run({ t: "openfail" });
+      if (e.status === 404) await this.renew();
     }
+  }
+  // A test card disappears when the sandbox starts again. Make another. It stays locked meanwhile.
+  async renew() {
+    const s = await this.get();
+    s.card = { step: "issue", gen: (s.card.gen || 0) + 1 }; s.lock = "locking"; s.until = 0; s.now = null;
+    await this.put(s); this.show(); await this.ctx.storage.setAlarm(Date.now());
   }
   // Fail closed: while a lock is not confirmed, keep asking for it.
   async plan() {
@@ -117,12 +124,12 @@ export class Circle extends DurableObject {
     const v = vibed(this.env), s = await this.get(), c = s.card;
     try {
       if (c.step === "issue") {
-        const r = await v.issue(s.id, s.parent.name), k = r.card || r;
+        const r = await v.issue(s.id, s.parent.name, c.gen), k = r.card || r;
         if (!k.id) throw new Error("No card yet");
         Object.assign(c, { id: k.id, last4: k.last4, step: "topup" }); await this.put(s);
         await this.env.HUB.get(this.env.HUB.idFromName("hub")).set("card:" + k.id, s.id);
       }
-      if (c.step === "topup") { await v.topup(c.id, 50, s.id); c.step = "activate"; await this.put(s); }
+      if (c.step === "topup") { await v.topup(c.id, 15, s.id, c.gen); c.step = "activate"; await this.put(s); }
       if (c.step === "activate") {
         await v.activate(c.id).catch(() => {});
         const k = await v.get(c.id), d = k.card || k;
@@ -130,7 +137,12 @@ export class Circle extends DurableObject {
         if (d.activation_pending) throw new Error("Switching on");
         c.step = "ready"; delete c.error; await this.put(s);
       }
-    } catch (e) { console.log("make", c.step, e.message); c.error = e.message; c.tries = (c.tries || 0) + 1; await this.put(s); }
+    } catch (e) {
+      console.log("make", c.step, e.message);
+      // The sandbox starts with $1,000 of test money. When visitors use it up, start it again.
+      if (e.status === 402 && v.test) await this.env.HUB.get(this.env.HUB.idFromName("hub")).refill();
+      if (e.status === 404) { s.card = { step: "issue", gen: (c.gen || 0) + 1 }; await this.put(s); return this.show(); }
+      c.error = e.message; c.tries = (c.tries || 0) + 1; await this.put(s); }
     this.show();
   }
   // Try a payment. With a card, Vibed decides. Without one, only the lock is checked, and we say so.
@@ -149,7 +161,10 @@ export class Circle extends DurableObject {
       const r = await v.buy(s.card.id, amount, where), t = r.transaction || r.data || r;
       const st = String(t.status || t.outcome || "").toLowerCase();
       ok = !/declin|fail|reject/.test(st); why = t.decline_reason || st;
-    } catch (e) { why = e.message; }
+    } catch (e) {
+      if (e.status === 404) { await this.renew(); return { error: "Making a new test card. Try again in a moment." }; }
+      why = e.message;
+    }
     await this.run({ t: "spent", ok, amount, where });
     v.get(s.card.id).then(async k => { const n = await this.get(); n.card.balance = (k.card || k).balance_usd; await this.put(n); this.show(); }).catch(() => {});
     return { ok, by: "vibed", why };
@@ -229,9 +244,14 @@ export class Hub extends DurableObject {
     const day = new Date().toISOString().slice(0, 10), h = new Date().toISOString().slice(0, 13);
     const [a, b] = [`n:${h}:${ip}`, `d:${day}`];
     const x = (await this.look(a)) || 0, y = (await this.look(b)) || 0;
-    if (x >= 12 || y >= 400) return false;
+    if (x >= 60 || y >= 3000) return false;
     await this.ctx.storage.put({ [a]: x + 1, [b]: y + 1 });
     return true;
+  }
+  async refill() {
+    if (Date.now() - ((await this.look("refill")) || 0) < 120e3) return;
+    await this.set("refill", Date.now());
+    await vibed(this.env).reset().catch(e => console.log("refill", e.message));
   }
   async bot() {
     if (!this.env.TG_TOKEN) return null;

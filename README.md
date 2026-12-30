@@ -19,7 +19,7 @@ A virtual card for a parent that stays locked until someone they trust says yes.
 
 1. Open `/try`. Press **Try to pay $5**. It is blocked.
 2. Ask for something on Mum's side.
-3. Hold the bolt on Ada's side for one second. A tap does nothing.
+3. Slide to say yes on Ada's side. A tap does nothing.
 4. Pay again. It works once, then locks.
 5. Ask for "money for the kettle". Compare the two screens.
 6. In Ada's dashboard, add a second person, then ask for $120.
@@ -33,7 +33,7 @@ Scammers win by rushing people. In Nigeria social engineering was 47 percent of 
 | Feature | File |
 | --- | --- |
 | Lock rules | `src/rules.js` |
-| Hold to say yes | `web/app.js` |
+| Slide to say yes | `web/app.js` |
 | Secret word | `src/rules.js`, `src/worker.js` |
 | Pressure signs | `src/rules.js` |
 | Family dashboard, several cards on one phone | `web/family.js`, `/family` |
@@ -90,7 +90,7 @@ Keys go in `.dev.vars`. See `.env.example`.
 
 ## Tests
 
-34 on the lock rules. 17 end to end on the built Worker, including a failed freeze, a forged webhook and a wrong key.
+34 on the lock rules. 19 end to end on the built Worker, including a failed freeze, a forged webhook and a wrong key.
 
 ## Credits
 
