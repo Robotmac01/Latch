@@ -1,23 +1,23 @@
 # Latch
 
-A virtual card for a parent that stays locked until someone they trust says yes.
+The card scammers can't rush. A virtual card for a parent, a grandparent or anyone you look after, locked until someone they trust says yes.
 
 **Live:** https://latch.mobin-api.workers.dev
 **Track:** Cards, Vibed Hackathon
 
-![Mum's virtual card, open for one $14 payment](docs/img/home.jpg)
+![The home page, with the card open for one $14 payment](docs/img/home.jpg)
 
 ## Check it yourself
 
 | Claim | Where |
 | --- | --- |
 | A payment is blocked while the card is locked | https://latch.mobin-api.workers.dev/try |
-| She cannot say yes to herself | `test/rules.test.js`, `test/e2e.mjs` |
+| The person who pays cannot say yes to themselves | `test/rules.test.js`, `test/e2e.mjs` |
 | A yes moves money on Solana devnet, and only what was asked | $14 asked, card held $5, $9.45 moved ($9 and Vibed's fee): [receipt 1](https://explorer.solana.com/tx/2Uyn7dceYjcfRL1AREowwGygGo62Ws9PWCn5zzcmapDrHEcde4ehMbZaudtSfHwRCcMMpayxdqndUhFtk5GB6usc?cluster=devnet), [receipt 2](https://explorer.solana.com/tx/3sk7nxsBWFH8hLRQSDRCiCiUB6UCQib9R8XRW2vRQ7hLBEBFWpUJ81MN8xS2yBaZfYa2qShXfbbWxrHVjphAV5X2?cluster=devnet). Or make your own on `/try` |
 | A shop that tries $200 after a $14 yes is declined | `/try`, press **Shop tries $200** |
 | One yes is good for one payment | `/try`, then pay twice |
 | Anyone can check a message, no card needed | https://latch.mobin-api.workers.dev/check |
-| The secret word locks the card and hides the alarm from her screen | `/try`, ask for "kettle" |
+| The secret word locks the card and hides the alarm from their screen | `/try`, ask for "kettle" |
 | What is connected right now | https://latch.mobin-api.workers.dev/api/status |
 
 ## For judges

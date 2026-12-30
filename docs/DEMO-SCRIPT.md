@@ -10,4 +10,4 @@
 | 1:05 | Shop tries $200, then pay $14 | The shop gets greedy. Declined. The real bill goes through, and it locks. |
 | 1:20 | Ask for "money for the kettle" | Someone is standing over her. She uses our word. |
 | 1:35 | Both screens | Her screen looks normal. Mine does not. |
-| 1:50 | Home page | Latch. Mum's virtual card asks you first. |
+| 1:50 | Home page | Latch. The card scammers can't rush. |

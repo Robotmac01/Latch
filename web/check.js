@@ -2,7 +2,7 @@ import { marks } from "../src/rules.js";
 // Is this a scam? Works alone: no card, no sign-up. The message stays on the phone, and in the link you choose to send.
 const esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const WHY = {
-  "Asks for gift cards": "No real office is paid in gift cards.", "Rushing her": "Hurry stops you thinking. Anything real can wait a day.", "Wants it kept secret": "The person who says don't tell your family is the danger.",
+  "Asks for gift cards": "No real office is paid in gift cards.", "Rushing them": "Hurry stops you thinking. Anything real can wait a day.", "Wants it kept secret": "The person who says don't tell your family is the danger.",
   "Claims to be an official": "Anyone can type that. Call the office on a number you find yourself.", "Asks for a code or PIN": "No bank needs it. Whoever has it can empty the account.", "Promises easy money": "If it was real, they wouldn't need yours.",
   "Threatens to block an account": "Open your bank's app yourself and look. Don't use their link.", "Pretends to be family in trouble": "Call the number you already have for them.", "Wants to control the phone": "They will see your screen and move your money.",
   "Asks for a fee first": "Paying to receive money is the oldest trick there is.", "Wants your crypto wallet": "Nobody honest asks for this. It is the key to everything in it.", "Pushes a link": "The page behind it can look exactly like your bank."
@@ -16,7 +16,7 @@ function result(text) {
   const kinds = [...new Map(all.map(m => [m.sign, text.slice(m.at, m.at + m.len)])).entries()], n = kinds.length;
   return { n, html: `<p class="bubble">${h + esc(text.slice(at))}</p>
     <h2 class="verdict ${n ? "" : "calm"}">${n > 2 ? "This looks like a scam." : n ? `Be careful. ${n} warning sign${n > 1 ? "s" : ""}.` : "No warning signs we know."}</h2>
-    ${n ? `<ul class="why">${kinds.map(([k, w]) => `<li><q>${esc(w)}</q><div><b>${esc(k.replace(" her", " you"))}</b><span>${WHY[k] || ""}</span></div></li>`).join("")}</ul><p class="rule">Don't pay, don't reply, don't tap. Call them on a number you already have.</p>` : `<p class="rule">That doesn't make it real. New tricks appear every day. If it asks for money or a code, call them on a number you already have.</p>`}` };
+    ${n ? `<ul class="why">${kinds.map(([k, w]) => `<li><q>${esc(w)}</q><div><b>${esc(k.replace(" them", " you"))}</b><span>${WHY[k] || ""}</span></div></li>`).join("")}</ul><p class="rule">Don't pay, don't reply, don't tap. Call them on a number you already have.</p>` : `<p class="rule">That doesn't make it real. New tricks appear every day. If it asks for money or a code, call them on a number you already have.</p>`}` };
 }
 const wa = t => "https://wa.me/?text=" + encodeURIComponent(t);
 

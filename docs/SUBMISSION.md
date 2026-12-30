@@ -9,7 +9,7 @@ Rules: https://vibed.cards/hackathon. Applications close 31 December. Building, 
 | Live product link | https://latch.mobin-api.workers.dev |
 | Uses a Vibed white-label | Cards API, every call in `src/vibed.js` |
 | Built during the hackathon | Git history starts 30 December 2026 |
-| Called a "virtual card" | Home page headline, every card face, set up page |
+| Called a "virtual card" | First line of the home page, every card face, set up page |
 
 ## What judges look at
 

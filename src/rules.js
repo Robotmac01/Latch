@@ -4,7 +4,7 @@ const ASK_LIFE = 30 * 60e3, CODE_LIFE = 5 * 60e3, STUCK = 150e3, HOUR = 3600e3;
 
 const SIGNS = [
   [/\b(gift ?cards?|itunes|steam|razer|google play)\b/i, "Asks for gift cards"],
-  [/\b(urgent(ly)?|immediately|right now|hurry|last chance|today only|asap|final notice)\b/i, "Rushing her"],
+  [/\b(urgent(ly)?|immediately|right now|hurry|last chance|today only|asap|final notice)\b/i, "Rushing them"],
   [/(don'?t tell|do not tell|\bsecret|keep (it|this) (quiet|between)|nobody should know)/i, "Wants it kept secret"],
   [/\b(police|efcc|cbn|customs|court|warrant|irs|hmrc|immigration|bank (officer|agent|staff|manager))\b/i, "Claims to be an official"],
   [/\b(otp|one.?time (code|password)|pin|cvv|bvn|nin|passcode)\b/i, "Asks for a code or PIN"],
@@ -17,7 +17,7 @@ const SIGNS = [
   [/\b(bit\.ly|tinyurl\.com|t\.ly|is\.gd|cutt\.ly|rb\.gy|shorturl\.at)\/|\b(click|tap|follow|open) (on )?(the |this )?(link|below)\b/i, "Pushes a link"]
 ];
 export const signs = (text, onCall) => [
-  ...(onCall ? ["Someone on the phone is telling her to pay"] : []),
+  ...(onCall ? ["Someone on the phone is telling them to pay"] : []),
   ...SIGNS.filter(([r]) => r.test(text || "")).map(x => x[1])
 ];
 // Every place in the message where a sign shows, in order.
@@ -115,7 +115,7 @@ export function act(prev, a, now) {
       break;
     }
     case "yes": {
-      if (s.held) return no("The secret word was used. Mark her safe first.");
+      if (s.held) return no("The secret word was used. Mark them safe first.");
       if (!live()) return no("That request is gone.");
       if (s.lock !== "locked") return no("The card is busy. Try again.");
       if (s.cool > now) return no(`Cooling off. You can answer in ${Math.ceil((s.cool - now) / 60e3)} min.`);
@@ -168,7 +168,7 @@ export function act(prev, a, now) {
       log(`The card did not load. ${money(a.usd)} went back to ${a.whose || F}'s wallet.`, "family", a.sig); break;
     case "no":
       if (!live()) return no("That request is gone.");
-      if (s.held) return no("The secret word was used. Mark her safe first.");
+      if (s.held) return no("The secret word was used. Mark them safe first.");
       if (s.lock === "opening") return no("It is already opening. Lock it instead.");
       if (a.by === "backup" && !s.ask.sent) return no(`${F} answers first.`);
       if (s.ask.signs.length) stop(s.ask.what, s.ask.amount);

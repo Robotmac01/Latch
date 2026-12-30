@@ -164,14 +164,14 @@ function dashboard(id, key) {
 const show = h => { app.hidden = false; app.innerHTML = h; };
 
 if (path === "/start") {
-  show(`<h1>Set up a virtual card</h1><p>You decide. She pays.</p><form class="pane"><label class="field">Her name<input name="parent" placeholder="Mum" maxlength="24"></label><label class="field">Your name<input name="family" placeholder="Ada" maxlength="24"></label><label class="field">Secret word<input name="word" maxlength="24" autocomplete="off" placeholder="One word she would never use" pattern="\\s*\\S+\\s*"></label><p class="note">Tell her the word in person. If she types it, the card is held and you get an alarm.</p><p class="err"></p><button class="btn">Make the card</button></form>`);
+  show(`<h1>Set up a virtual card</h1><p>For a parent, a grandparent, anyone you look after.</p><form class="pane"><label class="field">Their name<input name="parent" required placeholder="Mum, Dad, Grandma" maxlength="24"></label><label class="field">Your name<input name="family" placeholder="Ada" maxlength="24"></label><label class="field">Secret word<input name="word" maxlength="24" autocomplete="off" placeholder="One word they would never use" pattern="\\s*\\S+\\s*"></label><p class="note">Tell them the word in person. If they type it, the card is held and you get an alarm.</p><p class="err"></p><button class="btn">Make the card</button></form>`);
   $("form").onsubmit = async e => {
     e.preventDefault(); const f = e.target, b = $("button", f); b.disabled = true;
     const [c, st] = await Promise.all([make({ parent: f.parent.value, family: f.family.value, word: f.word.value }), fetch("/api/status").then(r => r.json())]).catch(() => [{ error: "No connection. Try again." }]);
     if (c.error) { $(".err").textContent = c.error; b.disabled = false; return; }
     keepCard(c.id, c.family, f.parent.value || "Mum");
     const her = link(c, "parent"), you = link(c, "family"), n = f.parent.value || "Mum";
-    show(`<h1>Two links. Don't mix them.</h1><p>Yours opens the card. Hers can only ask.</p>${st.card === "none" ? `<p class="note">The card is not connected yet. You can test the lock.</p>` : ""}<div class="two"><div class="pane"><h2>For ${esc(n)}</h2><div class="qr"></div><button class="btn send">Send it to ${esc(n)}</button>${st.telegram ? `<a class="btn dark" href="https://t.me/${st.telegram}?start=${c.id}_${c.parent}">Her Telegram link</a>` : ""}</div><div class="pane"><h2>For you</h2><a class="btn" href="${you}">Open your dashboard</a>${st.telegram ? `<a class="btn dark" href="https://t.me/${st.telegram}?start=${c.id}_${c.family}">Answer in Telegram</a>` : ""}<p class="note">This phone remembers it. Save the link too, in case you change phones.</p></div></div>`);
+    show(`<h1>Two links. Don't mix them.</h1><p>Yours opens the card. Theirs can only ask.</p>${st.card === "none" ? `<p class="note">The card is not connected yet. You can test the lock.</p>` : ""}<div class="two"><div class="pane"><h2>For ${esc(n)}</h2><div class="qr"></div><button class="btn send">Send it to ${esc(n)}</button>${st.telegram ? `<a class="btn dark" href="https://t.me/${st.telegram}?start=${c.id}_${c.parent}">Their Telegram link</a>` : ""}</div><div class="pane"><h2>For you</h2><a class="btn" href="${you}">Open your dashboard</a>${st.telegram ? `<a class="btn dark" href="https://t.me/${st.telegram}?start=${c.id}_${c.family}">Answer in Telegram</a>` : ""}<p class="note">This phone remembers it. Save the link too, in case you change phones.</p></div></div>`);
     qr($(".qr"), her);
     $(".send").onclick = async ev => { try { if (navigator.share) await navigator.share({ title: "Your Latch card", url: her }); else { await navigator.clipboard.writeText(her); ev.target.textContent = "Link copied"; } } catch {} };
   };
@@ -197,7 +197,7 @@ if (path === "/start") {
   else show(`<h1>Family</h1><p>No cards on this phone yet.</p><div class="row"><a class="btn" href="/start">Set up a card</a><a class="btn dark" href="/try">Try one first</a></div>`);
 } else {
   home.hidden = false; document.body.classList.add("landing");
-  // Slide, or use the switch: the same black card drops and hers appears.
+  // Slide, or use the switch: the same black card drops and theirs appears.
   const demo = $("#demo"), pick = document.querySelectorAll(".pick button"); let hold, timer2;
   const turn = open => { clearTimeout(timer2); demo.classList.toggle("open", open); pick.forEach((b, i) => { const on = !!i === open; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); }); if (!open) { hold?.reset(); hold = null; } };
   slide($("#heroHold"), "Slide to say yes", h => { hold = h; h.say("Open for one payment"); turn(true); timer2 = setTimeout(() => { clunk(false); turn(false); }, 4200); });
@@ -210,7 +210,7 @@ if (path === "/start") {
     addEventListener("mousemove", e => { const r = $(".rocks").style; r.setProperty("--rx", (.5 - e.clientX / innerWidth) * 7 + "px"); r.setProperty("--ry", (.5 - e.clientY / innerHeight) * 4 + "px"); }, { passive: true });
     document.querySelectorAll(".graphic,#demo").forEach(g => { const s = g.style, t = $(".stack-space", g)?.style; g.onpointermove = e => { const b = g.getBoundingClientRect(), x = clamp((e.clientX - b.left) / b.width), y = clamp((e.clientY - b.top) / b.height); g.classList.add("lit"); s.setProperty("--x", x * 100 + "%"); s.setProperty("--y", y * 100 + "%"); t?.setProperty("--tx", (.5 - y) * 11 + "deg"); t?.setProperty("--ty", (x - .5) * 13 + "deg"); }; g.onpointerleave = () => { g.classList.remove("lit"); t?.setProperty("--tx", "0deg"); t?.setProperty("--ty", "0deg"); }; });
   }
-  // Three cards fold in turn, hers appears in colour, the slips slide out. Timing after Relay's cards.
+  // Three cards fold in turn, the last appears in colour, the slips slide out. Timing after Relay's cards.
   // It plays by itself, follows the scroll, and answers a tap.
   const track = $(".track"), stack = $(".graphic"), layer = [1, 2, 3].map(i => $(".layer-" + i)), slips = track.querySelectorAll(".transaction");
   const ease = x => x < .5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2, glide = x => 1 - (1 - x) ** 4;
