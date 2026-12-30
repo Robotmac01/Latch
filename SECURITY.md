@@ -4,6 +4,7 @@
 - The parent's link can ask and lock. It can never open the card.
 - The card opens only after Vibed confirms. If a lock is not confirmed, Latch keeps asking and does not show it as locked.
 - The parent's screen never receives the alarm, the warning signs or a payment code.
+- The card number, expiry and CVV go only to the card holder's screen, only while a yes is open, and hide after 30 seconds or when the card locks. Latch never stores or logs them. The family sees that they were looked at, not what they are.
 - Links carry 128 bit keys after the `#`, so they are not sent in web requests.
 - Once cooling off starts, nobody can end it early, and asking again does not reset it.
 - A second person can say yes or no. They cannot change rules.
@@ -17,6 +18,7 @@
 - Alerts are encrypted to one phone and carry no key. The alarm is never sent to the card holder. Alerts only go to the known phone services.
 
 **Can still go wrong**
+- While the number is showing, the holder can still read it out. The card locks after one payment and holds little more than was approved, so the loss is limited to that.
 - The wallet key is in browser storage. Clearing the browser loses it, unless it was saved with a fingerprint. Fine for test dollars, not for real money.
 - Latch's devnet key is stored in Cloudflare storage, which is not good enough for mainnet.
 - Anyone with the family link can say yes and change the rules. Losing the phone means signing in with a fingerprint, or a move started by the second person. With neither, it means a new card.

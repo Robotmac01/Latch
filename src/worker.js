@@ -63,6 +63,7 @@ export class Circle extends DurableObject {
   async said(role, m) {
     if (["quote", "wallet", "allow", "allowed"].includes(m.t)) { if (!may[role].includes(m.t)) return { t: m.t, error: "You cannot do that." }; try { return { t: m.t, ...(await this[m.t](role, m)) }; } catch (e) { console.log(m.t, e.message); return { t: m.t, error: `${e.message}. The card is still locked.` }; } }
     if (m.t === "push") return { t: m.t, ...(await this.phone(role, m)) };
+    if (m.t === "see") return { t: m.t, ...(await this.see(role)) };
     const r = m.t === "pay" ? await this.pay(m) : m.t === "money" && role === "family" ? await this.money(m) : await this.from(role, m);
     return { t: m.t, ...r };
   }
@@ -282,6 +283,19 @@ export class Circle extends DurableObject {
     await this.run({ t: "spent", ok, amount, where });
     v.get(s.card.id).then(async k => { const n = await this.get(); n.card.balance = (k.card || k).balance_usd; await this.put(n); this.show(); }).catch(() => {});
     return { ok, by: "vibed", why };
+  }
+  // The back of the card. Only for the person whose card it is, and only while a yes is open. It goes straight to that one screen.
+  async see(role) {
+    if (!may[role].includes("see")) return { error: "Only the person who holds the card can see this." };
+    const open = s => s.lock === "open" && !s.held && s.card?.step === "ready", shut = { error: "The numbers show after a yes." }, s = await this.get(), v = vibed(this.env);
+    if (!v || !open(s)) return shut;
+    if (this.looks?.until !== s.until) this.looks = { until: s.until, n: 0 };
+    if (++this.looks.n > 6) return { error: "Too many looks. Ask again for the next payment." };
+    let k; try { k = await v.reveal(s.card.id); } catch (e) { return { error: e.status === 503 || e.status === 409 ? "Not ready yet. Try again in a moment." : "The numbers did not load. Try again." }; }
+    const n = await this.get(); if (!open(n)) return shut;
+    if (!n.now?.saw) await this.run({ t: "saw" });
+    if (k.number && k.cvv) return { ok: true, number: String(k.number).replace(/\D/g, ""), cvv: String(k.cvv), expiry: String(k.expiry || "") };
+    return /^https:\/\//.test(k.details_url || "") ? { ok: true, url: k.details_url } : { error: "The numbers did not load. Try again." };
   }
   async money(m) {
     const s = await this.get(), v = vibed(this.env);

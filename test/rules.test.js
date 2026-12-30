@@ -7,6 +7,7 @@ const asked = () => run(base(), [{ t: "ask", id: "q", what: "Light bill", amount
 const opened = () => run(asked(), [{ t: "yes", id: "q" }], [{ t: "opened" }]);
 
 test("starts locked", () => assert.equal(base().lock, "locked"));
+test("only the holder may see the card number", () => assert.ok(may.parent.includes("see") && !may.family.includes("see") && !may.backup.includes("see")));
 test("the parent cannot open the card", () => assert.ok(!may.parent.includes("yes") && !may.parent.includes("safe")));
 test("asking does not open it", () => assert.equal(asked().lock, "locked"));
 test("yes opens it only after the card confirms", () => {

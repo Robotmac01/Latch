@@ -193,6 +193,9 @@ export function act(prev, a, now) {
     case "lock":
       if (s.lock !== "open" && s.lock !== "opening") return no("Already locked.");
       log(`${who} locked the card.`); shut(); break;
+    case "saw":
+      if (s.now) s.now.saw = true;
+      log(`${P} looked at the card number.`, "family"); break;
     case "locked":
       if (s.lock === "locking") s.lock = "locked"; break;
     case "spent": {
@@ -299,7 +302,7 @@ export function next(s, now) {
 
 // Who may do what. The parent can never open the card for anything the family has not agreed to.
 export const may = {
-  parent: ["ask", "lock", "bill", "warn", "moveyes", "movestop"], backup: ["quote", "wallet", "yes", "no", "lock", "warn", "move", "movestop"],
+  parent: ["see", "ask", "lock", "bill", "warn", "moveyes", "movestop"], backup: ["quote", "wallet", "yes", "no", "lock", "warn", "move", "movestop"],
   family: ["quote", "wallet", "allow", "allowed", "yes", "no", "safe", "lock", "mins", "rules", "addbill", "dropbill", "owner", "backup", "dropbackup", "warn", "movestop"]
 };
 

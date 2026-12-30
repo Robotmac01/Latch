@@ -109,6 +109,15 @@ footer{padding:0 clamp(10px,1.6vw,24px) clamp(10px,1.6vw,24px)}
 .lid b{display:flex;align-items:center;gap:.25em}.lid b svg{width:.95em;height:.95em}
 .slip{position:absolute;top:100%;left:0;right:0;height:62px;margin-top:6px;z-index:-1;display:flex;align-items:center;justify-content:space-between;padding:0 16px;border:1px solid #d9d9d5;border-radius:3px;background:#fff;font-weight:500;transform:translateY(-130%);transition:transform .7s cubic-bezier(.2,.8,.3,1)}
 .vc.open{margin-bottom:68px}.vc.open .lid{transform:rotateX(-91deg);transition-delay:.25s}.vc.open .lid b{display:flex;align-items:center;gap:.25em}.lid b svg{width:.95em;height:.95em}.vc.open .slip{transform:none;transition-delay:.9s}
+/* The back of the card. */
+.vc>.bank-card:not(.rear){backface-visibility:hidden;transition:transform .8s cubic-bezier(.45,0,.2,1)}
+.rear{z-index:3;transform:rotateY(180deg);backface-visibility:hidden;transition:transform .8s cubic-bezier(.45,0,.2,1)}
+.vc.turn .rear{transform:none}.vc.turn>.bank-card:not(.rear){transform:rotateY(-180deg)}.vc.turn:not(.open) .lid{transform:rotateY(-180deg);transform-origin:center;transition-duration:.8s}
+.bank-card.rear:after{top:auto;right:7%;bottom:9%}.rear .strip{position:absolute;inset:9% 0 auto;height:17%;background:#000;box-shadow:0 1px 0 #ffffff14}
+.rear .sign{position:absolute;left:8%;right:8%;top:34%;height:14%;display:flex;align-items:center;gap:3cqw}.rear .sign i{flex:1;height:100%;border-radius:2px;background:repeating-linear-gradient(135deg,#e9eae7 0 5px,#d9dbd7 5px 10px)}.rear .sign b{background:#fff;color:#0c0c0d;height:100%;display:grid;place-items:center;padding:0 3cqw;border-radius:2px;font:500 5.4cqw/1 var(--f);letter-spacing:.04em}.rear .sign small{font-size:4cqw;opacity:.8}
+.rear .num{position:absolute;left:8%;top:57%;margin:0;font:500 7.4cqw/1.1 var(--f);letter-spacing:.02em;font-variant-numeric:tabular-nums;white-space:nowrap;color:#fff}.rear .exp{position:absolute;left:8%;bottom:9%;margin:0;font:500 5.4cqw/1.2 var(--f);color:#fff;display:flex;gap:2cqw;align-items:baseline}.rear .exp small{font-size:4cqw;opacity:.8}
+.over{display:flex;flex-wrap:wrap;gap:10px}.over .note{flex-basis:100%;margin:0}.over .btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-right:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 label{font-weight:500}
 textarea,input{width:100%;font:400 18px/1.4 var(--f);color:#000;background:var(--grey);border:1px solid #d9d9d5;border-radius:3px;padding:13px 14px;resize:none}textarea:focus,input:focus{outline:0;border-color:var(--green)}
 .signs{display:flex;flex-wrap:wrap;gap:8px}.signs li{background:#f6e6e4;color:#9e3330;padding:6px 12px;border-radius:3px;font-weight:500;font-size:16px}

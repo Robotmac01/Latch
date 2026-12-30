@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { chain } from "./chain.mjs";
 import { newSeed, address, sign, order, ata } from "../src/solana.js";
 const sol = chain(), bills = {}; let stall = 0, held = 0;
-const pushed = [], calls = [], cards = {}, sent = []; let failFreeze = 0, broke = false, made = 0;
+const pushed = [], calls = [], cards = {}, sent = []; let failFreeze = 0, broke = false, made = 0, shown = 0;
 createServer((q, r) => { let b = ""; q.on("data", d => b += d).on("end", () => {
   const j = b && !q.url.startsWith("/push/") ? JSON.parse(b) : {}, out = (o, c = 200) => { r.writeHead(c, { "content-type": "application/json" }); r.end(JSON.stringify(o)); };
   if (q.url.startsWith("/bot")) { const m = q.url.split("/").pop(); sent.push([m, j]); return out(m === "getMe" ? { ok: true, result: { username: "latch_test_bot" } } : { ok: true }); }
@@ -18,6 +18,7 @@ createServer((q, r) => { let b = ""; q.on("data", d => b += d).on("end", () => {
   if (q.url === "/cards") { if (broke) return out({ error: { message: "INSUFFICIENT_BALANCE" } }, 402); const id = "c" + ++made; cards[id] = { id, last4: "424" + made, balance_usd: 0, frozen: false }; return out({ card: cards[id] }); }
   if (q.url === "/payments") { const id = "p" + Object.keys(bills).length; bills[id] = j; return out({ id, status: "waiting", amount_usd: j.amount_usd, pay_amount: Math.round((j.amount_usd * 1.038 + .1) * 100) / 100 }); }
   if (q.url.startsWith("/sandbox/payments/")) { const p = bills[q.url.split("/")[3]]; if (stall) return out({ error: "busy" }, 503); setTimeout(() => cards[p.card_id].balance_usd += p.amount_usd, held); return out({ status: "paid" }); }
+  if (/\?reveal=true$/.test(q.url)) { shown++; const k = cards[q.url.split("/")[2].split("?")[0]]; return out(k ? { card: { ...k, number: "400000123456" + k.last4, cvv: "123", expiry: "11/29" } } : { error: "no" }, k ? 200 : 404); }
   const [, , id, op] = q.url.split("/"), c = cards[q.url.includes("sandbox") ? q.url.split("/")[3] : id];
   if (!c) return out({ error: { message: "No such card" } }, 404);
   if (/topup$/.test(q.url)) { c.balance_usd += j.amount; return out({ status: "processing" }); }
@@ -79,7 +80,9 @@ try {
   await until(() => mum.v.lock === "locked" && ada.v.lock === "locked", "locked"); cards.c1.balance_usd = 5;
   await got(mum, { t: "ask", what: "Light", amount: 14 }); await until(() => ada.v.ask, "ask"); assert.match((await got(ada, { t: "yes", id: ada.v.ask.id })).error, /your wallet/); assert.ok(cards.c1.frozen);
   assert.ok((await sayYes(ada)).ok); assert.equal(mum.v.lock, "open"); assert.equal(cards.c1.balance_usd, 14); assert.equal(await wallet(), 190.56); assert.ok(ada.v.log.find(l => /Solana/.test(l.text)).sig); assert.ok(!JSON.stringify(mum.v).match(/Solana|wallet"/)); ok("a yes to $14 moves $9.44 on Solana and leaves exactly $14 on the card");
-  assert.equal((await pay(200)).ok, false); assert.equal((await pay(14)).ok, true); await until(() => mum.v.lock === "locked" && ada.v.lock === "locked", "relock"); assert.equal(cards.c1.balance_usd, 0); ok("a shop that tries $200 is declined, the $14 goes through");
+  { const own = await got(mum, { t: "see" }); assert.equal(own.number, "4000001234564241"); assert.equal(own.cvv, "123"); assert.ok((await got(ada, { t: "see" })).error); assert.ok((await http(adaKey, { t: "see" })).r.error);
+    await got(mum, { t: "see" }); await wait(200); const all = JSON.stringify([ada.v, mum.v, ada.r]) + logs; assert.ok(!all.includes("4000001234564241") && !/"cvv":"123"/.test(all)); assert.equal(ada.v.log.filter(l => /looked at the card number/.test(l.text)).length, 1); assert.ok(!mum.v.log.some(l => /looked/.test(l.text))); ok("while it is open, only the holder can see the number and CVV"); }
+  assert.equal((await pay(200)).ok, false); assert.equal((await pay(14)).ok, true); await until(() => mum.v.lock === "locked" && ada.v.lock === "locked", "relock"); assert.equal(cards.c1.balance_usd, 0); { const n = shown; assert.ok((await got(mum, { t: "see" })).error); assert.equal(shown, n); } ok("a shop that tries $200 is declined, the $14 goes through");
   stall = 1; await got(mum, { t: "ask", what: "Soap", amount: 6 }); await until(() => ada.v.ask, "ask"); await sayYes(ada); await until(() => ada.v.log.some(l => /went back/.test(l.text)), "refund"); assert.ok(cards.c1.frozen); assert.equal(ada.v.lock, "locked"); assert.equal(await wallet(), 190.56); stall = 0; ok("if the card does not load, the money goes back and the card stays locked");
   sol.down.on = true; assert.ok((await sayYes(ada)).error || ada.v.lock !== "open"); assert.ok(cards.c1.frozen); sol.down.on = false; ok("if Solana is down, the card stays locked");
   await until(() => ada.v.lock === "locked", "still locked"); await got(ada, { t: "no", id: ada.v.ask.id });

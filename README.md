@@ -46,6 +46,7 @@ Scammers win by rushing people. In Nigeria social engineering was 47 percent of 
 | Is this a scam, with a WhatsApp link to ask family | `web/check.js` |
 | Slide to say yes | `web/app.js` |
 | Secret word | `src/rules.js`, `src/worker.js` |
+| Number, expiry and CVV on the back of the card: holder only, after a yes, for 30 seconds | `src/worker.js`, `web/app.js` |
 | Pressure signs | `src/rules.js` |
 | Family dashboard, several cards on one phone | `web/family.js`, `/family` |
 | Two people for big amounts, second person, passing a request on | `src/rules.js` |
@@ -70,6 +71,7 @@ All calls are in `src/vibed.js`.
 - `POST /cards/{id}/topup` loads it
 - `POST /cards/{id}/freeze` and `/unfreeze` are the lock
 - `GET /cards/{id}` reads balance and state
+- `GET /cards/{id}?reveal=true` shows the number, expiry and CVV to the card holder
 - `POST /payments` prices each yes, `POST /sandbox/payments/{id}/pay` settles it on test money
 - `POST /sandbox/cards/{id}/transactions` lets a judge try a payment
 - `card.otp` and `card.transaction` webhooks, signature checked
@@ -126,7 +128,7 @@ Keys go in `.dev.vars`. See `.env.example`. Latch makes its own devnet key on fi
 
 ## Tests
 
-42 on the lock rules. 9 on the Solana code, run on a real Solana runtime in memory. 4 on fingerprint sign in and alerts. 29 end to end on the built Worker, including a failed freeze, a forged webhook, a card that does not load, Solana being down, and the secret word used while money is moving.
+43 on the lock rules. 9 on the Solana code, run on a real Solana runtime in memory. 4 on fingerprint sign in and alerts. 30 end to end on the built Worker, including a failed freeze, a forged webhook, a card that does not load, Solana being down, and the secret word used while money is moving.
 
 ## Credits
 

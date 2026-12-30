@@ -52,6 +52,7 @@ function slide(el, label, done, on) {
 
 const time = t => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 
+const TURN = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9a8 8 0 0 1 14-3l2 2m0-5v5h-5M20 15a8 8 0 0 1-14 3l-2-2m0 5v-5h5"/></svg>`;
 const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>`;
 
 // Say it instead of typing it. The phone's own speech service listens. Nothing is sent to the family until Ask is pressed.
@@ -70,6 +71,9 @@ function listen(b, t, lang, done, bad) {
 // Latch, whose card it is, and Vibe.
 const FACE = n => `<em>Latch<small>${esc(n)}</small></em><i class="chip"></i><s>Vibe</s>`;
 
+// The back of the card. Dots until there is a yes.
+const BACK = (last4, n) => `<div class="bank-card black rear" aria-hidden="true"><i class="strip"></i><div class="sign"><i></i><b>${n ? esc(n.cvv) : "•••"}</b><small>CVV</small></div><p class="num">${n ? esc(n.number.replace(/(.{4})(?=.)/g, "$1 ")) : `•••• •••• •••• ${esc(last4 || "••••")}`}</p><p class="exp"><small>Expires</small>${n ? esc(n.expiry) : "••/••"}</p></div>`;
+
 // One person's live screen.
 function pane(el, id, role, key, test, on = {}) {
   let lang = mem.get("lang", "en"), big = mem.get("big", false), cooled;
@@ -78,6 +82,10 @@ function pane(el, id, role, key, test, on = {}) {
   const live = () => ws?.readyState === 1;
   const post = m => fetch("/api/c/" + id, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, m }) }).then(r => r.json()).then(r => { if (miss > 2) note(""); miss = 0; got(r); }, () => { if (++miss > 2 || m) note("No connection. Trying again.", "bad"); });
   let saw = mem.get("saw", []), asking = false, given;
+  // The numbers live here for 30 seconds and nowhere else.
+  let back = false, nums, link, hide; const cover = () => { clearTimeout(hide); nums = link = null; };
+  const turn = on => { back = on; cover(); $(".vc", el)?.classList.toggle("turn", on); sig = null; setTimeout(draw, on ? 0 : 420); if (on && v.lock === "open" && v.card?.ready) send({ t: "see" }); };
+  if (role === "parent") document.addEventListener("visibilitychange", () => { if (document.hidden && back) turn(false); });
   let slid, made; const usd = n => "$" + (Math.round(n * 100) / 100).toFixed(n % 1 ? 2 : 0);
   const send = m => m.t === "allow" && !m.pub ? me.then(pub => send({ ...m, pub })) : live() ? ws.send(JSON.stringify(m)) : post(m);
   const note = (t, c = "") => { const n = $(".live", el); if (n) { n.className = "live note " + c; n.textContent = t; n.hidden = !t; } };
@@ -103,6 +111,7 @@ function pane(el, id, role, key, test, on = {}) {
       return void approve(r.q, "pay", r.total).then(sig => send({ t: "yes", id: r.id, sig }), e => { slid?.reset(); note(e.message, "bad"); });
     }
     if (r.t === "allow" && !r.error) return void (r.q && approve(r.q, "allow", r.total).then(sig => send({ t: "allowed", sig }), e => note(e.message, "bad")));
+    if (r.t === "see" && !r.error) { if (!back || v.lock !== "open") return; nums = r.number ? r : null; link = r.url; hide = setTimeout(() => turn(false), 30000); sig = null; return draw(); }
     if (r.error) { if (r.t === "quote" || r.t === "yes") { slid?.reset(); slid = null; } return note(r.error, "bad"); }
     if (r.t !== "pay" && r.t !== "money") note("");
     if (r.t === "pay") note(r.by === "vibed" ? `Vibed ${r.ok ? "approved" : "declined"} it${!r.ok && r.why ? ": " + r.why : ""}.` : r.ok ? "The lock let it through. No card is connected yet." : "Blocked by the lock. No card is connected yet.", r.ok ? "good" : "bad");
@@ -111,8 +120,8 @@ function pane(el, id, role, key, test, on = {}) {
   function draw() {
     const open = v.lock === "open", kin = role !== "parent", fam = role === "family", t = say(kin ? "en" : lang, v.family);
     if (was && was !== v.lock && (open || was === "open")) clunk(open);
-    was = v.lock;
-    const s = JSON.stringify([v.lock, v.ask, v.held, v.code, v.card, v.mins, v.due, v.step, v.open, v.pay, v.owner, v.warns, v.move && [v.move.ready, v.move.ready > Date.now() + skew], saw, asking, lang, big, v.ask?.cool > Date.now() + skew]);
+    was = v.lock; if (!open && (nums || link)) { cover(); back = false; }
+    const s = JSON.stringify([v.lock, v.ask, v.held, v.code, v.card, v.mins, v.due, v.step, v.open, v.pay, v.owner, v.warns, v.move && [v.move.ready, v.move.ready > Date.now() + skew], saw, asking, lang, big, v.ask?.cool > Date.now() + skew, back, !!nums, !!link]);
     // The wallet is made the first time there is something to pay.
     if (kin && v.pay && !made && adds()) { made = true; me.then(pub => v.wallet?.pub === pub || send({ t: "wallet", pub })); }
     if (s === sig) return void ($(".log", el).innerHTML = logs());
@@ -121,8 +130,8 @@ function pane(el, id, role, key, test, on = {}) {
     const state = open ? t.sOpen : v.lock === "locking" ? (v.card && !v.card.ready ? "Making the card" : "Locking") : v.lock === "opening" ? "Opening" : t.sLocked;
     el.classList.toggle("huge", big && !kin);
     el.innerHTML = `<div class="top"><span>${esc(fam ? v.family : kin ? v.backup : v.parent)}'s phone</span><span>${state}</span></div>
-      <div class="vc ${folded ? "open" : ""}"><div class="bank-card ${fam ? "orange" : kin ? "metal" : "travel"}">${FACE(v.owner)}<b>Open</b></div><div class="slip"><span>Open for one payment</span><span class="left"></span></div><div class="lid"><div class="bank-card black">${FACE(v.owner)}<b>${LOCK}${v.card?.last4 ? "···· " + esc(v.card.last4) : "Locked"}</b></div></div></div>
-      <div class="side"><p class="state">${state}</p><p class="live note" aria-live="polite" hidden></p>${news()}${kin ? family(open, fam) : parent(open, t)}
+      <div class="vc ${folded ? "open" : ""} ${back ? "turn" : ""}"><div class="bank-card ${fam ? "orange" : kin ? "metal" : "travel"}">${FACE(v.owner)}<b>Open</b></div><div class="slip"><span>Open for one payment</span><span class="left"></span></div><div class="lid"><div class="bank-card black">${FACE(v.owner)}<b>${LOCK}${v.card?.last4 ? "···· " + esc(v.card.last4) : "Locked"}</b></div></div>${kin ? "" : BACK(v.card?.last4, nums)}</div>
+      <div class="side"><p class="state">${state}</p><p class="live note" aria-live="polite" hidden></p>${kin || !v.card ? "" : `<div class="over"><button class="btn dark" data-turn aria-pressed="${back}">${TURN}${t.turn}</button>${nums ? `<button class="btn dark" data-copy>${t.copy}</button>` : link ? `<a class="btn" target="_blank" rel="noopener noreferrer" href="${esc(link)}">${t.turn}</a>` : ""}${back ? `<p class="note${nums ? " bad" : ""}">${esc(nums || link ? t.guard : open ? "..." : t.after)}</p>` : ""}${nums ? `<p class="sr">${esc(nums.number)}, CVV ${esc(nums.cvv)}, ${esc(nums.expiry)}</p>` : ""}</div>`}${news()}${kin ? family(open, fam) : parent(open, t)}
       ${test && !fam ? `<div class="row"><button class="btn dark pay" data-n="${open && v.open || 5}">${open && v.open ? "Pay" : "Try to pay"} $${open && v.open || 5}</button>${open && v.open && v.card ? `<button class="btn dark pay" data-n="200">Shop tries $200</button>` : ""}</div>` : ""}<ul class="log">${logs()}</ul>${role !== "family" && !test ? phoneRow(kin) : ""}</div>`;
     const c = $(".vc", el);
     if (folded !== open) { folded = open; c.offsetWidth; requestAnimationFrame(() => c.classList.toggle("open", open)); }
@@ -163,6 +172,7 @@ function pane(el, id, role, key, test, on = {}) {
     if ($(".yes", el)) { const q = v.ask.id; slide($(".yes", el), "Slide to say yes", h => { if (!v.pay) { h.say("Opening"); return send({ t: "yes", id: q }); } slid = h; note(""); h.say("Checking the price"); me.then(pub => send({ t: "quote", id: q, pub })); }); }
     on(".no", () => send({ t: "no", id: v.ask.id })); on(".safe", () => send({ t: "safe" })); on(".lock", () => send({ t: "lock" }));
     on("[data-m]", b => send({ t: "mins", mins: +b.dataset.m })); on(".pay", b => { note("Paying"); send({ t: "pay", amount: +b.dataset.n }); }); on(".money", () => send({ t: "money", amount: 20 }));
+    on("[data-turn]", () => turn(!back)); on("[data-copy]", async b => { try { await navigator.clipboard.writeText(nums.number); b.textContent = say(lang, v.family).copied; } catch {} });
     on(".due", b => send({ t: "bill", id: b.dataset.b }));
     on("[data-saw]", b => { mem.set("saw", saw = [b.dataset.saw, ...saw].slice(0, 30)); draw(); });
     on("[data-mv]", b => { if (b.dataset.mv === "movestop") given = null; b.disabled = true; send({ t: b.dataset.mv }); });

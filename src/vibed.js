@@ -17,6 +17,8 @@ export function vibed(env) {
     topup: (id, amount, ref, gen = "") => call("POST", `/cards/${id}/topup`, { amount }, ref + "-topup" + gen),
     activate: id => call("POST", `/sandbox/cards/${id}/activate`),
     get: id => call("GET", `/cards/${id}`),
+    // Number, expiry and CVV, or a single-use page. Never stored, never logged.
+    reveal: id => call("GET", `/cards/${id}?reveal=true`).then(r => r.card || r),
     freeze: id => call("POST", `/cards/${id}/freeze`),
     unfreeze: id => call("POST", `/cards/${id}/unfreeze`),
     buy: (id, amount_usd, merchant) => call("POST", `/sandbox/cards/${id}/transactions`, { amount_usd, merchant, outcome: "approved" }),
