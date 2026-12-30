@@ -1,5 +1,8 @@
 import { local, ceiling } from "../src/rules.js";
 import { me, receipt } from "./wallet.js";
+import { able, account, save, forget } from "./account.js";
+import { mem } from "./store.js";
+import { ios, installed, canInstall, install, canAlert, alerts, alertsOn, alertsOff } from "./phone.js";
 // The family dashboard. Layouts from shadcn/ui: dashboard-01, notification settings, payout threshold,
 // savings targets, upcoming payments, contribution history. Bar list and progress from Tremor.
 const esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -17,14 +20,18 @@ const nav = () => NAV.map(([k, n]) => `<button data-tab="${k}">${I[k]}<span>${n}
 
 export const shell = cards => `<div class="shell"><aside class="rail"><a class="logo" href="/"><i></i>latch</a><nav aria-label="Dashboard">${nav()}</nav><div class="mine"><small>Cards</small>${cards}</div></aside>
   <div class="work"><header class="hi"><a class="logo" href="/"><i></i>latch</a><div><h1></h1><p></p></div><div class="mine">${cards}</div></header>
-  <section class="home"><div class="pane" id="A"></div><div class="pair"><div class="purse" hidden></div><div class="ledger"></div></div><div class="duo"><div class="card spend"></div><div class="card feed"></div></div></section><section class="tab" hidden></section></div>
+  <p class="unsaved" hidden></p><section class="home"><div class="pane" id="A"></div><div class="pair"><div class="purse" hidden></div><div class="ledger"></div></div><div class="duo"><div class="card spend"></div><div class="card feed"></div></div></section><section class="tab" hidden></section></div>
   <nav class="dock" aria-label="Dashboard">${nav()}</nav></div><p class="toast" role="status" hidden></p>`;
 
 export function board(el, id, send, qr, full) {
-  let v, tab = full ? "home" : "rules", asked, month, sig, link, timer;
+  let v, tab = full ? "home" : "rules", asked, month, sig, link, timer, ringing = false;
   if (!full) el.innerHTML = `<div class="ledger"></div><div class="card"><div class="tabs">${NAV.slice(1).map(([k, n]) => `<button data-tab="${k}">${n}</button>`).join("")}</div><div class="tab"></div></div><p class="toast" role="status" hidden></p>`;
   const $ = s => el.querySelector(s), body = $(".tab");
   const toast = (t, bad) => { const n = $(".toast"); n.textContent = t; n.className = "toast" + (bad ? " bad" : ""); n.hidden = false; clearTimeout(timer); timer = setTimeout(() => n.hidden = true, 3500); };
+  // Alerts belong to one card on one phone.
+  const rings = () => mem.get("ring", []), redraw = () => { sig = null; if (v) draw(); };
+  if (full) { alerts().then(s => { ringing = !!s && rings().includes(id); if (ringing) send({ t: "push", sub: s.toJSON() }); redraw(); }); addEventListener("latch-install", redraw); }
+  const nag = () => { const n = $(".unsaved"); if (!n) return; const no = able && !account(), al = !no && canAlert() && !ringing && Notification.permission !== "denied"; n.hidden = !(no || al) || mem.get("later", 0) > Date.now(); const h = no ? `<span>Not saved yet. Lose this phone and you lose this dashboard.</span><button class="btn small" data-save>Save with my fingerprint</button>` : `<span>Get an alert when ${esc(v.parent)} asks.</span><button class="btn small" data-ring>Turn on alerts</button>`; if (n.dataset.h !== h) { n.dataset.h = h; n.innerHTML = h + `<button class="key" data-later>Later</button>`; } };
   const set = rules => send({ t: "rules", rules });
   const seg = (k, opts) => `<div class="seg">${opts.map(([n, l]) => `<button data-k="${k}" data-n="${n}" aria-pressed="${v.rules[k] === n}" class="${v.rules[k] === n ? "on" : ""}">${l}</button>`).join("")}</div>`;
   const hours = (k, l) => `<label>${l}<select data-h="${k}">${Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === v.rules[k] ? " selected" : ""}>${hour(h)}</option>`).join("")}</select></label>`;
@@ -47,7 +54,11 @@ export function board(el, id, send, qr, full) {
     people: () => `<ul class="items"><li><i class="av">${esc(v.family[0])}</i><div><b>${esc(v.family)}</b><small>Says yes. Sets the rules.</small></div></li>
       ${v.backup ? `<li><i class="av two">${esc(v.backup[0])}</i><div><b>${esc(v.backup)}</b><small>Second yes. Answers when ${esc(v.family)} doesn't.</small></div><button class="rm" data-dropb>Remove</button></li>` : ""}<li><i class="av mum">${esc(v.parent[0])}</i><div><b>${esc(v.parent)}</b><small>Asks and pays. Can never say yes.</small></div></li></ul>
       ${link ? `<div class="share"><div class="qr"></div><div><b>${esc(v.backup)}'s link</b><p>Send it now. It is shown once.</p><div class="row"><button class="btn" data-share>Send it</button><a class="btn dark" target="_blank" href="${link}">Open it</a></div></div></div>`
-        : `<form class="add"><label>${v.backup ? "Change the second person" : "Add a second person"}<input name="name" maxlength="24" placeholder="Brother, sister, friend" required></label><button class="btn">${v.backup ? "Change" : "Add"}</button></form>`}`,
+        : `<form class="add"><label>${v.backup ? "Change the second person" : "Add a second person"}<input name="name" maxlength="24" placeholder="Brother, sister, friend" required></label><button class="btn">${v.backup ? "Change" : "Add"}</button></form>`}
+      ${full ? `<h2 class="ph">This phone</h2><ul class="items phone">
+        ${able ? `<li><i class="ic">${I.key}</i><div><b>Fingerprint sign in</b><small>${account() ? account().k ? "On. Your cards and wallet are locked with it." : "On. Your cards are saved. The wallet stays on this phone." : "Off. Lose this phone and you lose the dashboard."}</small></div>${account() ? `<button class="rm" data-forget>Turn off</button>` : `<button class="btn mini2" data-save>Turn on</button>`}</li>` : ""}
+        <li><i class="ic">${I.ask}</i><div><b>Alerts</b><small>${ringing ? "On. This phone tells you when they ask." : canAlert() ? "Off. You only see requests when Latch is open." : ios ? "Add Latch to your Home Screen first." : "This browser has no alerts."}</small></div>${canAlert() ? `<button class="sw" role="switch" aria-checked="${ringing}" aria-label="Alerts" data-ring></button>` : ""}</li>
+        ${installed() ? "" : `<li><i class="ic">${I.home}</i><div><b>Add to Home Screen</b><small>${canInstall() && !ios ? "Opens like an app." : ios ? "Tap Share, then Add to Home Screen." : "Use your browser menu, then Add to Home Screen."}</small></div>${canInstall() && !ios ? `<button class="btn mini2" data-home>Add</button>` : ""}</li>`}</ul>` : ""}`,
     report: () => {
       const now = local(Date.now(), v.tz).month, months = Array.from({ length: 6 }, (_, i) => { const [y, m] = now.split("-").map(Number), d = new Date(Date.UTC(y, m - 6 + i, 15)); return d.toISOString().slice(0, 7); });
       month = months.includes(month) ? month : now;
@@ -82,6 +93,7 @@ export function board(el, id, send, qr, full) {
       const d = days(), max = Math.max(...d.map(x => x[1]), 1), sum = d.reduce((a, x) => a + x[1], 0);
       $(".spend").innerHTML = `<div class="between"><h2>Last 14 days</h2><b>${usd(sum)}</b></div>${!sum ? `<p class="none">Nothing spent yet. It shows up here by day.</p>` : `<div class="spark" role="img" aria-label="${usd(sum)} spent in 14 days">${d.map(([t, n], i) => `<div class="${n ? "has" : ""}${i === 13 ? " now" : ""}"><em>${n ? usd(n) : ""}</em><i style="height:${n ? Math.max(8, n / max * 100) : 4}%"></i><span>${i % 2 ? t.getUTCDate() : ""}</span></div>`).join("")}</div>`}${v.bills.length ? `<ul class="next">${v.bills.slice(0, 3).map(b => `<li><i class="ic">${I.bills}</i><b>${esc(b.what)}</b><small>${ord(b.day)}</small><span>${usd(b.amount)}</span></li>`).join("")}</ul>` : `<button class="btn mini2" data-tab="bills">Add a regular bill</button>`}`;
       $(".feed").innerHTML = `<div class="slot"></div><div class="paper"><h2>Activity<small>${esc(v.parent)}'s card</small></h2>${v.log.length ? `<ol>${v.log.slice(0, 8).map(l => `<li><time>${new Date(l.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}</time><p>${esc(l.text)}${receipt(l.sig)}</p></li>`).join("")}</ol>` : `<p class="none">Requests and payments print here.</p>`}</div>`;
+      nag();
       const w = v.wallet, purse = $(".purse"); purse.hidden = !v.pay;
       const ph = v.pay ? `<div><small>Your wallet, test dollars</small><b>${w ? usd(w.usd) : "$0"}</b></div><div class="foot"><span>Solana devnet</span>${w ? `<a class="key out2" href="https://explorer.solana.com/address/${w.pub}?cluster=devnet" target="_blank" rel="noopener" aria-label="See the wallet on Solana">${w.pub.slice(0, 4)}...${w.pub.slice(-4)}</a>` : ""}${w && w.usd >= 50 ? "" : `<button class="btn lime small" data-fill>Get test dollars</button>`}</div>` : "";
       if (purse.dataset.h !== ph) { purse.innerHTML = ph; purse.dataset.h = ph; }
@@ -106,6 +118,11 @@ export function board(el, id, send, qr, full) {
     else if ("dropb" in d) { link = null; send({ t: "dropbackup" }); }
     else if (d.mon) { month = d.mon; draw(); }
     else if ("print" in d) print();
+    else if ("later" in d) { mem.set("later", Date.now() + 864e5); nag(); }
+    else if ("save" in d) { b.disabled = true; save(v.parent).then(r => { b.disabled = false; toast(r.error || "Saved. Sign in with your fingerprint on any phone that shares it.", !!r.error); redraw(); }); }
+    else if ("forget" in d) forget().then(() => { toast("Fingerprint sign in is off."); redraw(); });
+    else if ("home" in d) install().then(m => { if (m) toast(m); redraw(); });
+    else if ("ring" in d) (ringing ? alertsOff(send).then(() => "") : alertsOn(send)).then(e => { if (e) return toast(e, true); ringing = !ringing; mem.set("ring", ringing ? [id, ...rings().filter(x => x !== id)] : rings().filter(x => x !== id)); toast(ringing ? "Alerts are on." : "Alerts are off."); redraw(); });
     else if ("share" in d) (navigator.share ? navigator.share({ title: `Latch for ${v.parent}`, url: link }) : navigator.clipboard.writeText(link).then(() => toast("Link copied"))).catch(() => {});
   });
   el.addEventListener("input", e => { const r = e.target.dataset.r; if (r) e.target.closest(".cap").querySelector("[data-v]").textContent = +e.target.value ? usd(+e.target.value) : "No limit"; });
@@ -118,6 +135,7 @@ export function board(el, id, send, qr, full) {
   return {
     see(x) { v = x; draw(); },
     reply(r) {
+      if (r.t === "push") { if (r.error) toast(r.error, true); return true; }
       if (r.t === "allow" && !r.error) return false;
       if ((r.t === "allow" || r.t === "wallet") && r.error) $(".purse")?.removeAttribute("data-h");
       if (r.t === "wallet") { if (r.error) { toast(r.error, true); draw(); } return true; }

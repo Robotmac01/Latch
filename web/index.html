@@ -8,12 +8,13 @@
 <meta name="description" content="A virtual card that stays locked until someone they trust says yes.">
 <meta name="theme-color" content="#eaeae7">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23080808'/%3E%3Crect x='5' y='13' width='22' height='6' rx='3' fill='%23eaeae7'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="/icon-180.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Latch">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300..600&display=swap">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="nav"><a class="logo" href="/"><i></i>latch</a><nav><a href="/#how">How it works</a><a href="/check">Is it a scam?</a><a href="/family">Dashboard</a><a href="/try">Test it</a><a class="btn small" href="/start">Set up a card</a></nav></header>
+<header class="nav"><a class="logo" href="/"><i></i>latch</a><nav><a href="/#how">How it works</a><a href="/check">Is it a scam?</a><a href="/try">Test it</a><a href="/family" id="in">Sign in</a><a class="btn small" href="/start">Set up a card</a></nav></header>
 <main id="app" hidden></main>
 <div id="home" hidden>
 <section class="track"><div class="fold">
@@ -55,7 +56,7 @@
 </div>
 
 <footer><div class="foot">
-  <div class="ft"><i class="chip"></i><nav aria-label="Footer"><a href="/start">Set up a card</a><a href="/family">Dashboard</a><a href="/try">Test it</a><a href="/check">Is it a scam?</a></nav><nav aria-label="Elsewhere"><a href="https://x.com/metaversemavin" rel="noopener">X</a><a href="https://vibed.cards" rel="noopener">Vibed</a></nav></div>
+  <div class="ft"><i class="chip"></i><nav aria-label="Footer"><a href="/start">Set up a card</a><a href="/family">Sign in</a><a href="/try">Test it</a><a href="/check">Is it a scam?</a></nav><nav aria-label="Elsewhere"><a href="https://x.com/metaversemavin" rel="noopener">X</a><a href="https://vibed.cards" rel="noopener">Vibed</a></nav></div>
   <button class="mark" id="mark" aria-label="Lock the word latch"><span class="bolt"></span><b>l</b><b>a</b><b>t</b><b>c</b><b>h</b></button>
 </div></footer>
 <script type="module" src="/app.js"></script>

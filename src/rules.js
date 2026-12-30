@@ -22,6 +22,16 @@ export const signs = (text, onCall) => [
 ];
 // Every place in the message where a sign shows, in order.
 export const marks = text => SIGNS.flatMap(([r, sign]) => [...text.matchAll(new RegExp(r, "gi"))].map(m => ({ at: m.index, len: m[0].length, sign }))).sort((a, b) => a.at - b.at || b.len - a.len);
+// "I want to pay the light bill, fourteen dollars" becomes a name and an amount. Nothing is sent until they press Ask.
+const NUM = Object.fromEntries("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ").map((w, i) => [w, i]).concat("twenty thirty forty fifty sixty seventy eighty ninety".split(" ").map((w, i) => [w, 20 + i * 10])));
+const NW = `(?:${Object.keys(NUM).join("|")}|hundred|thousand)`, SAID = new RegExp(`\\$\\s?(\\d[\\d,]*(?:\\.\\d+)?)|(\\d[\\d,]*(?:\\.\\d+)?)\\s*(?:dollars?|bucks|usd)\\b|\\b((?:an? )?${NW}(?:[\\s-]+(?:and\\s+)?${NW})*)\\s+(?:dollars?|bucks)\\b`, "i");
+export function heard(text) {
+  const t = String(text || "").trim(), m = t.match(SAID); let amount = 0;
+  if (m?.[1] || m?.[2]) amount = Number((m[1] || m[2]).replace(/,/g, ""));
+  else if (m) { let part = 0; for (const w of m[3].toLowerCase().split(/[\s-]+/)) { if (w === "a" || w === "an") part = 1; else if (w === "hundred") part = (part || 1) * 100; else if (w === "thousand") { amount += (part || 1) * 1000; part = 0; } else if (w in NUM) part += NUM[w]; } amount += part; }
+  const what = (m ? t.replace(m[0], " ") : t).replace(/^\s*(please|hello|hi)\b[\s,]*/i, "").replace(/^\s*(i|we)?\s*(want|need|would like|'d like)\s+(to\s+)?(pay|buy|send)?\s*(for|of)?\b/i, "").replace(/^\s*pay\s+(for\s+)?/i, "").replace(/\b(for|of|is|it's|that's|costs?|about)\s*[,.]?\s*$/i, "").replace(/\s+([,.])/g, "$1").replace(/^[\s,.]+|[\s,.]+$/g, "").replace(/^(for|of)\s+/i, "").replace(/\s+/g, " ");
+  return { what: what ? what[0].toUpperCase() + what.slice(1, 140) : "", amount };
+}
 export const words = t => (t || "").toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
 
 // Family rules. 0 means off.
@@ -33,7 +43,7 @@ export const fresh = o => up({
   rules: clean(RULES, o.rules) || RULES, lock: "locked", until: 0, held: false, ask: null, code: null, card: null, log: [], asks: []
 });
 // Cards made before a feature existed get its default.
-export const up = s => s && { ...s, tz: s.tz || "UTC", rules: { ...RULES, ...s.rules }, backup: s.backup || null, bills: s.bills || [], pays: s.pays || [], stops: s.stops || [], cool: s.cool || 0, wal: s.wal || {} };
+export const up = s => s && { ...s, tz: s.tz || "UTC", rules: { ...RULES, ...s.rules }, backup: s.backup || null, bills: s.bills || [], pays: s.pays || [], stops: s.stops || [], cool: s.cool || 0, wal: s.wal || {}, warns: s.warns || [], move: s.move || null };
 const zone = z => { try { new Intl.DateTimeFormat("en", { timeZone: z }); return z || "UTC"; } catch { return "UTC"; } };
 function clean(old, p) {
   const r = { ...old };
@@ -216,13 +226,40 @@ export function act(prev, a, now) {
     case "dropbill": s.bills = s.bills.filter(b => b.id !== a.id); break;
     case "backup": {
       const name = String(a.name || "").replace(/[<>]/g, "").trim().slice(0, 24); if (!name) return no("Add a name.");
-      s.backup = { name, key: a.key }; if (s.ask) { s.ask.yes = s.ask.yes.filter(x => x !== "backup"); s.ask.sent = false; }
+      if (s.backup) fx.push({ drop: "backup" }); s.move = null; s.backup = { name, key: a.key }; if (s.ask) { s.ask.yes = s.ask.yes.filter(x => x !== "backup"); s.ask.sent = false; }
       log(`${F} added ${name} as the second person.`, "family"); break;
     }
     case "dropbackup":
       if (!s.backup) return no("Nobody to remove.");
-      log(`${F} removed ${B}.`, "family"); s.backup = null; if (s.ask) s.ask.yes = []; break;
+      log(`${F} removed ${B}.`, "family"); s.backup = null; s.move = null; fx.push({ drop: "backup" }); if (s.ask) s.ask.yes = []; break;
+    // Someone in the family got a scam message. Everyone sees it.
+    case "warn": {
+      const text = String(a.text || "").trim().slice(0, 600); if (!text) return no("There is no message to share.");
+      if (s.warns.filter(w => now - w.at < HOUR).length >= 6) return no("That is enough warnings for one hour.");
+      s.warns.unshift({ id: a.id, at: now, by: who, text, signs: signs(text) }); s.warns.length = Math.min(s.warns.length, 8);
+      log(`${who} warned everyone about a message.`);
+      for (const r of ["parent", "family", "backup"]) if (r !== a.by) tell(r, `${who} warns you about a scam message.\n\nIt says: "${text.slice(0, 160)}"\n\nIf you get it, don't pay and don't reply.`);
+      break;
+    }
+    // A lost phone. The second person starts it, the card holder agrees after a wait, and the old phone can stop it.
+    case "move":
+      if (s.held) return no("The secret word was used. Mark them safe first.");
+      s.move = { key: a.key, at: now, ready: now + (a.wait ?? (R.cool || 10) * 60e3) };
+      log(`${B} is moving ${F}'s dashboard to a new phone.`);
+      tell("family", `${B} is moving your dashboard to a new phone.\n\nIf you did not ask for this, open Latch and stop it now.`);
+      tell("parent", `${B} says ${F} has a new phone.\n\nCall ${F} on the number you know. If it is true, say yes in Latch.`); break;
+    case "movestop":
+      if (!s.move) return no("Nothing to stop.");
+      s.move = null; log(`${who} stopped the move to a new phone.`); tell("backup", `${who} stopped the move to a new phone.`); if (a.by !== "family") tell("family", `${who} stopped the move. Your dashboard stays where it is.`); break;
+    case "moveyes":
+      if (!s.move) return no("Nothing to agree to.");
+      if (now < s.move.ready) return no(`Call ${F} first. You can answer in ${Math.ceil((s.move.ready - now) / 60e3)} min.`);
+      // The same words when an alarm is on, so this screen gives nothing away.
+      if (s.held || s.lock !== "locked") return no("It cannot move right now. Try again later.");
+      s.family = { name: s.family.name, key: s.move.key }; s.move = null; delete s.wal.family; if (s.ask) s.ask.yes = [];
+      log(`${P} agreed. ${F} is on a new phone.`); fx.push({ drop: "family" }); break;
     case "tick": {
+      if (s.move && now - s.move.at > 24 * HOUR) { s.move = null; log("The move to a new phone ran out of time."); }
       if (s.lock === "open" && now >= s.until) { log("Time is up. Locked."); shut(); s.now = null; tell("parent", "Time is up. The card is locked."); }
       if (s.lock === "opening" && now - s.at >= STUCK) { log("The card did not open in time. Locked."); s.step = ""; s.now = null; shut(); }
       if (s.ask && !s.held && now - s.ask.at > ASK_LIFE) s.ask = null;
@@ -249,14 +286,15 @@ export function next(s, now) {
   if (s.ask && !s.held) t.push(s.ask.at + ASK_LIFE + 1);
   if (s.ask && !s.held && !s.ask.sent && s.backup && s.rules.wait) t.push(s.ask.at + s.rules.wait * 60e3);
   if (s.cool) t.push(s.cool);
+  if (s.move) t.push(s.move.at + 24 * HOUR + 1);
   if (s.bills.length) t.push(now + 6 * HOUR);
   return t.length ? Math.min(...t) : 0;
 }
 
 // Who may do what. The parent can never open the card for anything the family has not agreed to.
 export const may = {
-  parent: ["ask", "lock", "bill"], backup: ["quote", "wallet", "yes", "no", "lock"],
-  family: ["quote", "wallet", "allow", "allowed", "yes", "no", "safe", "lock", "mins", "rules", "addbill", "dropbill", "backup", "dropbackup"]
+  parent: ["ask", "lock", "bill", "warn", "moveyes", "movestop"], backup: ["quote", "wallet", "yes", "no", "lock", "warn", "move", "movestop"],
+  family: ["quote", "wallet", "allow", "allowed", "yes", "no", "safe", "lock", "mins", "rules", "addbill", "dropbill", "backup", "dropbackup", "warn", "movestop"]
 };
 
 // What each person sees. The parent's view never shows the alarm, the signs, the cooling off or the code.
@@ -269,6 +307,7 @@ export function view(state, role, now = Date.now()) {
     open: s.lock === "open" && s.now ? s.now.amount : undefined, step: kin ? s.step : undefined, pay: kin && !!s.card && s.rules.pay, wallet: kin ? s.wal[role] : undefined,
     held: kin ? s.held : undefined, code: fam && s.code ? s.code.v : undefined,
     card: s.card && { last4: s.card.last4, ready: s.card.step === "ready", balance: s.card.balance },
+    warns: s.warns.filter(w => now - w.at < 7 * 24 * HOUR).slice(0, 3), move: s.move ? { ready: s.move.ready } : undefined,
     due: role === "parent" ? due(s, now).map(({ id, what, amount }) => ({ id, what, amount })) : undefined,
     ...(fam ? { tz: s.tz, rules: s.rules, bills: s.bills, spent: spent(s, now), pays: s.pays.slice(0, 150), stops: s.stops.slice(0, 100), night: night(s, now) } : {}),
     log: s.log.filter(l => kin || l.only !== "family").slice(0, 12).map(({ at, text, sig }) => ({ at, text, sig }))

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fresh, act, signs, view, may } from "../src/rules.js";
+import { fresh, act, signs, view, may, heard } from "../src/rules.js";
 const T = 1e12, base = () => fresh({ id: "x", parent: "Mum", family: "Ada", mins: 1 });
 const run = (s, ...as) => as.reduce((p, [a, t = T]) => { const r = act(p, a, t); assert.equal(r.error, undefined, r.error); return r.s; }, s);
 const asked = () => run(base(), [{ t: "ask", id: "q", what: "Light bill", amount: 14 }]);
@@ -115,4 +115,34 @@ test("pay on yes adds only what is missing, five dollars or more", async () => {
   assert.equal(ceiling([]), 0); assert.ok(ceiling([{ amount: 14 }]) >= 12 * 14);
   const m = marks("Click the link and send your OTP"); assert.deepEqual(m.map(x => x.sign), ["Pushes a link", "Asks for a code or PIN"]); assert.equal(m[0].at, 0);
   assert.deepEqual(signs("Hello ma, the light bill is ready. You can pay when you come on Saturday."), []);
+});
+
+const three = () => { const r = act(fresh({ id: "x", parent: "Mum", family: "Ada", mins: 1 }), { t: "backup", name: "Tobi", key: "k2" }, T); const s = r.s; s.family.key = "old"; return s; };
+test("a lost phone needs the second person, a wait, then the card holder", () => {
+  assert.ok(may.backup.includes("move") && !may.family.includes("move") && !may.parent.includes("move"));
+  assert.ok(may.parent.includes("moveyes") && !may.backup.includes("moveyes") && !may.family.includes("moveyes"));
+  const s = run(three(), [{ t: "move", key: "new", by: "backup" }]);
+  assert.equal(s.family.key, "old"); assert.match(act(s, { t: "moveyes", by: "parent" }, T + 60e3).error, /Call Ada first/);
+  const r = act(s, { t: "moveyes", by: "parent" }, T + 11 * 60e3); assert.equal(r.s.family.key, "new"); assert.equal(r.s.move, null); assert.ok(r.fx.some(f => f.drop === "family"));
+});
+test("the old phone can stop the move, and it runs out in a day", () => {
+  const s = run(three(), [{ t: "move", key: "new", by: "backup" }]);
+  assert.equal(run(s, [{ t: "movestop", by: "family" }]).move, null);
+  assert.equal(run(s, [{ t: "tick" }, T + 25 * 36e5]).move, null);
+});
+test("a dashboard never moves during an alarm, and her screen does not say why", () => {
+  const s = run(three(), [{ t: "move", key: "new", by: "backup" }], [{ t: "ask", id: "q", what: "kettle", quiet: true }], [{ t: "locked" }]);
+  const e = act(s, { t: "moveyes", by: "parent" }, T + 11 * 60e3).error; assert.ok(e); assert.ok(!/secret|alarm|held/i.test(e));
+  assert.ok(!JSON.stringify(view(s, "parent", T)).includes("new\""));
+});
+test("the new key is never shown on any screen", () => { const s = run(three(), [{ t: "move", key: "SECRETKEY", by: "backup" }]); for (const r of ["parent", "family", "backup"]) assert.ok(!JSON.stringify(view(s, r, T)).includes("SECRETKEY")); });
+test("a warning reaches the others, not the sender, and stops at six an hour", () => {
+  let s = three(); const r = act(s, { t: "warn", id: "w", text: "You won, pay $20 now", by: "parent" }, T);
+  assert.deepEqual(r.fx.filter(f => f.tell || f.to).map(f => f.to || f.tell.to || f.tell).sort(), ["backup", "family"]);
+  assert.equal(view(r.s, "family", T).warns.length, 1);
+  for (let i = 0; i < 6; i++) s = run(s, [{ t: "warn", id: "w" + i, text: "x", by: "family" }]);
+  assert.ok(act(s, { t: "warn", id: "z", text: "x", by: "family" }, T).error);
+});
+test("spoken words become a name and an amount", () => {
+  for (const [t, what, amount] of [["I want to pay the light bill, fourteen dollars", "The light bill", 14], ["twenty five dollars for bread and eggs", "Bread and eggs", 25], ["One hundred and twenty dollars for the fridge", "The fridge", 120], ["fuel", "Fuel", 0], ["Light bill is 14.50 dollars", "Light bill", 14.5]]) assert.deepEqual(heard(t), { what, amount });
 });

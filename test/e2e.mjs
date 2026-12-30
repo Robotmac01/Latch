@@ -1,16 +1,17 @@
 // Runs the built Worker against stand-ins for Vibed and Telegram. Used only in tests.
 import { createServer } from "node:http";
-import { createHmac } from "node:crypto";
+import { createHmac, createECDH, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import assert from "node:assert/strict";
 import { chain } from "./chain.mjs";
 import { newSeed, address, sign, order, ata } from "../src/solana.js";
 const sol = chain(), bills = {}; let stall = 0, held = 0;
-const calls = [], cards = {}, sent = []; let failFreeze = 0, broke = false, made = 0;
+const pushed = [], calls = [], cards = {}, sent = []; let failFreeze = 0, broke = false, made = 0;
 createServer((q, r) => { let b = ""; q.on("data", d => b += d).on("end", () => {
-  const j = b ? JSON.parse(b) : {}, out = (o, c = 200) => { r.writeHead(c, { "content-type": "application/json" }); r.end(JSON.stringify(o)); };
+  const j = b && !q.url.startsWith("/push/") ? JSON.parse(b) : {}, out = (o, c = 200) => { r.writeHead(c, { "content-type": "application/json" }); r.end(JSON.stringify(o)); };
   if (q.url.startsWith("/bot")) { const m = q.url.split("/").pop(); sent.push([m, j]); return out(m === "getMe" ? { ok: true, result: { username: "latch_test_bot" } } : { ok: true }); }
+  if (q.url.startsWith("/push/")) { pushed.push(q.url.slice(6)); r.writeHead(q.url.endsWith("gone") ? 410 : 201); return r.end(); }
   if (q.url === "/solana") { const a = sol.answer(j); return out(a || {}, a ? 200 : 503); }
   calls.push(q.method + " " + q.url);
   if (q.url === "/sandbox/reset") { broke = false; for (const k in cards) delete cards[k]; return out({ ok: true }); }
@@ -25,7 +26,7 @@ createServer((q, r) => { let b = ""; q.on("data", d => b += d).on("end", () => {
   if (/transactions$/.test(q.url)) { if (j.amount_usd > c.balance_usd && !c.frozen) return out({ status: "declined", decline_reason: "insufficient funds" }); if (!c.frozen) c.balance_usd -= j.amount_usd; return out(c.frozen ? { status: "declined", decline_reason: "card frozen" } : { status: "approved" }); }
   out(c || {});
 }); }).listen(8799);
-const w = spawn("npx", ["wrangler", "dev", "--port", "8798", "--persist-to", mkdtempSync("/tmp/latch-"), "--var", "VIBED_KEY:vbd_test_x", "VIBED_URL:http://127.0.0.1:8799", "VIBED_WEBHOOK_SECRET:s3", "TG_TOKEN:t0k", "SOL_RPC:http://127.0.0.1:8799/solana", "TG_URL:http://127.0.0.1:8799"], { stdio: "pipe", detached: true });
+const w = spawn("npx", ["wrangler", "dev", "--port", "8798", "--persist-to", mkdtempSync("/tmp/latch-"), "--var", "VIBED_KEY:vbd_test_x", "VIBED_URL:http://127.0.0.1:8799", "VIBED_WEBHOOK_SECRET:s3", "TG_TOKEN:t0k", "SOL_RPC:http://127.0.0.1:8799/solana", "TG_URL:http://127.0.0.1:8799", "PUSH_TEST:http://127.0.0.1:8799", "MOVE_WAIT:1500"], { stdio: "pipe", detached: true });
 let logs = ""; w.stdout.on("data", d => logs += d); w.stderr.on("data", d => logs += d);
 const U = "http://127.0.0.1:8798", wait = ms => new Promise(r => setTimeout(r, ms));
 const until = async (f, what, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(60)) { const x = await f(); if (x) return x; } throw new Error("Timed out: " + what); };
@@ -33,9 +34,9 @@ const ok = t => console.log("ok  " + t);
 try {
   await until(() => fetch(U).then(r => r.ok).catch(() => 0), "server", 60000);
   const c = await (await fetch(U + "/api/new", { method: "POST", body: JSON.stringify({ parent: "Mum", family: "Ada", word: "Kettle", mins: 1, tz: "UTC" }) })).json();
-  const join = key => { const s = new WebSocket(`ws://127.0.0.1:8798/ws/${c.id}`), o = { r: [], send: m => s.send(JSON.stringify(m)) }; s.onopen = () => o.send({ t: "hi", key }); s.onmessage = e => { const m = JSON.parse(e.data); if (m.v) o.v = m.v; if (m.r) o.r.push(m.r); if (m.gone) o.gone = 1; }; return o; };
+  const join = key => { const s = new WebSocket(`ws://127.0.0.1:8798/ws/${c.id}`), o = { r: [], send: m => s.send(JSON.stringify(m)) }; s.onopen = () => o.send({ t: "hi", key }); s.onmessage = e => { const m = JSON.parse(e.data); if (m.v) o.v = m.v; if (m.r) o.r.push(m.r); if (m.gone) o.gone = 1; if (m.wait) o.wait = m.wait; }; return o; };
   const bad = join("0".repeat(32)); await until(() => bad.gone, "wrong key refused"); ok("a wrong key gets nothing");
-  const mum = join(c.parent), ada = join(c.family);
+  const mum = join(c.parent); let adaKey = c.family, ada = join(c.family);
   await until(() => mum.v?.lock === "locked" && mum.v.card.ready, "card made and locked"); assert.ok(cards.c1.frozen); ok("card is made, loaded and frozen before anyone uses it");
   const http = (key, m) => fetch(`${U}/api/c/${c.id}`, { method: "POST", body: JSON.stringify({ key, m }) }).then(r => r.json());
   assert.ok((await http("0".repeat(32))).gone); assert.ok((await http(c.parent, { t: "yes", id: "x" })).r.error); assert.equal((await http(c.family)).v.role, "family"); ok("works, with the same rules, when live connections are blocked");
@@ -55,6 +56,23 @@ try {
   const got = async (who, m) => { const n = who.r.length; who.send(m); return until(() => who.r.slice(n).find(r => r.t === m.t), m.t); };
   assert.ok((await got(mum, { t: "rules", rules: { two: 0 } })).error); const { key } = await got(ada, { t: "backup", name: "Tobi" }); const tobi = join(key); await until(() => tobi.v?.role === "backup", "second person");
   assert.ok((await got(tobi, { t: "rules", rules: { two: 0 } })).error); ok("a second person can join, and only family sets the rules");
+  // Alerts, a shared warning and a lost phone.
+  {
+    const e = createECDH("prime256v1"), sub = n => { e.generateKeys(); return { endpoint: "http://127.0.0.1:8799/push/" + n, keys: { p256dh: e.getPublicKey().toString("base64url"), auth: randomBytes(16).toString("base64url") } }; };
+    assert.ok((await got(ada, { t: "push", sub: { ...sub("x"), endpoint: "https://evil.test/x" } })).error);
+    for (const [w, n] of [[mum, "mum"], [ada, "ada"], [ada, "gone"], [tobi, "tobi"]]) assert.ok((await got(w, { t: "push", sub: sub(n) })).ok);
+    await got(mum, { t: "ask", what: "Bread", amount: 5 }); await until(() => pushed.includes("ada") && pushed.includes("gone"), "alert"); assert.ok(!pushed.includes("mum")); await got(ada, { t: "no", id: ada.v.ask.id }); await until(() => pushed.includes("mum"), "her answer");
+    pushed.length = 0; await got(mum, { t: "ask", what: "the kettle" }); await until(() => ada.v.held && pushed.includes("ada"), "alarm alert"); await wait(300); assert.ok(!pushed.includes("mum") && !pushed.includes("gone")); await got(ada, { t: "safe" }); ok("alerts reach the right phone, the alarm never reaches hers, dead phones are dropped");
+    pushed.length = 0; await got(tobi, { t: "warn", text: "Your account is blocked, pay $20" }); await until(() => mum.v.warns.length && ada.v.warns.length && pushed.includes("mum") && pushed.includes("ada"), "warned"); assert.ok(!pushed.includes("tobi")); ok("one person's warning reaches everyone else");
+    await until(() => mum.v.lock === "locked" && ada.v.lock === "locked", "locked");
+    assert.ok((await got(ada, { t: "move" })).error); assert.ok((await got(mum, { t: "move" })).error); const mv = await got(tobi, { t: "move" }); await until(() => ada.v.move && mum.v.move, "move shown");
+    const early = join(mv.key); await until(() => early.wait === "Mum", "waiting"); assert.ok(!early.v); assert.ok((await got(mum, { t: "moveyes" })).error); assert.ok((await http(mv.key)).wait);
+    await got(ada, { t: "movestop" }); assert.ok((await http(mv.key)).gone); ok("a new phone sees nothing until she agrees, and the old phone can stop it");
+    const m2 = await got(tobi, { t: "move" }); await wait(1600); assert.ok((await got(mum, { t: "moveyes" })).ok); await until(() => ada.gone, "old phone out"); assert.ok((await http(c.family)).gone);
+    pushed.length = 0; ada = join(adaKey = m2.key); await until(() => ada.v?.role === "family", "new phone in"); await got(mum, { t: "ask", what: "Bread", amount: 5 }); await until(() => ada.v.ask, "ask"); await wait(300); assert.ok(!pushed.includes("ada")); await got(ada, { t: "no", id: ada.v.ask.id }); ok("after she agrees the new phone works and the old one is shut out");
+    const k = b => fetch(U + "/api/key/" + b[0], { method: "POST", body: JSON.stringify(b[1]), headers: b[2] || {} }).then(r => r.json());
+    assert.equal((await k(["start", {}])).challenge.length, 64); assert.ok((await k(["get", { id: "a".repeat(20), token: "x" }])).out); assert.ok((await k(["in", { id: "a".repeat(20), challenge: "00" }])).error); assert.ok((await k(["start", {}, { origin: "https://evil.test" }])).error); ok("sign in refuses made up keys, old challenges and other sites");
+  }
   // Pay on yes: quote, sign on the phone, send.
   const seed = newSeed(), tseed = newSeed(), pub = await address(seed), wallet = async (sd = seed) => Number(sol.token(await ata(await address(sd), (await (await fetch(U + "/api/status")).json()).solana.mint)).amount) / 1e6;
   const sayYes = async (who, sd = seed) => { const id = who.v.ask.id, q = await got(who, { t: "quote", id, pub: await address(sd) }); if (q.error) return q; return got(who, { t: "yes", id, sig: q.q && await sign((await order(q.q)).bytes, sd) }); };
@@ -74,7 +92,7 @@ try {
   await got(ada, { t: "rules", rules: { day: 10 } }); await got(mum, { t: "ask", what: "Shoes", amount: 40 }); await until(() => ada.v.ask, "ask"); assert.match((await got(ada, { t: "yes", id: ada.v.ask.id })).error, /daily limit/); await got(ada, { t: "rules", rules: { day: 0 } }); await got(ada, { t: "no", id: ada.v.ask.id }); ok("the daily limit holds against a yes");
   await fetch(U + "/api/status"); const sec = sent.find(x => x[0] === "setWebhook")[1].secret_token, tg = b => fetch(U + "/hook/telegram", { method: "POST", body: JSON.stringify(b), headers: { "x-telegram-bot-api-secret-token": sec } });
   const say = (id, text) => tg({ message: { chat: { id }, text, message_id: 1 } }), tap = (id, data) => tg({ callback_query: { id: "1", data, message: { chat: { id } } } });
-  await say(1, `/start ${c.id}_${c.parent}`); await say(2, `/start ${c.id}_${c.family}`); await until(() => ada.v.lock === "locked", "locked"); cards.c1.balance_usd = 12; await say(1, "Shoes $12"); await tap(1, "call:0");
+  await say(1, `/start ${c.id}_${c.parent}`); await say(2, `/start ${c.id}_${adaKey}`); await until(() => ada.v.lock === "locked", "locked"); cards.c1.balance_usd = 12; await say(1, "Shoes $12"); await tap(1, "call:0");
   const m = await until(() => sent.find(x => x[1].chat_id === 2 && x[1].reply_markup), "Telegram ask"); await tap(2, m[1].reply_markup.inline_keyboard[0][0].callback_data);
   await until(() => mum.v.lock === "open", "Telegram yes"); ok("ask and answer work in Telegram");
   await got(mum, { t: "lock" }); await until(() => mum.v.lock === "locked", "locked");

@@ -2,11 +2,15 @@ import { DurableObject } from "cloudflare:workers";
 import { fresh, up, act, next, may, view, words, load, ceiling } from "./rules.js";
 import { vibed, hmac, same } from "./vibed.js";
 import { till } from "./till.js";
+import { made, proved, un } from "./passkey.js";
+import { newKeys, sane, send } from "./push.js";
 import html from "./index.txt";
 import css from "./style.txt";
 import js from "./app.txt";
 import shared from "./shared.txt";
 import noble from "./noble.txt";
+import sw from "./sw.txt";
+import icons from "./icons.txt";
 
 const rnd = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, "0")).join("");
 const json = (o, status = 200) => Response.json(o, { status, headers: { "cache-control": "no-store" } });
@@ -35,6 +39,9 @@ export class Circle extends DurableObject {
     const s = await this.get();
     return !s ? null : same(key, s.parent.key) ? "parent" : same(key, s.family.key) ? "family" : s.backup && same(key, s.backup.key) ? "backup" : null;
   }
+  // A new phone's link, before the card holder has agreed.
+  async waiting(key) { const s = await this.get(); return !!s?.move && same(key, s.move.key); }
+  soon() { return { wait: this.s.parent.name }; }
   async fetch() {
     const [a, b] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(b);
@@ -44,6 +51,7 @@ export class Circle extends DurableObject {
     let m; try { m = JSON.parse(raw); } catch { return; }
     if (m.t === "hi") {
       const role = await this.role(m.key);
+      if (!role && await this.waiting(m.key)) { ws.send(JSON.stringify(this.soon())); return ws.close(4000, "wait"); }
       if (!role) { ws.send(JSON.stringify({ gone: true })); return ws.close(4001, "no"); }
       ws.serializeAttachment({ role });
       return ws.send(JSON.stringify({ v: view(await this.get(), role), now: Date.now() }));
@@ -54,13 +62,14 @@ export class Circle extends DurableObject {
   }
   async said(role, m) {
     if (["quote", "wallet", "allow", "allowed"].includes(m.t)) { if (!may[role].includes(m.t)) return { t: m.t, error: "You cannot do that." }; try { return { t: m.t, ...(await this[m.t](role, m)) }; } catch (e) { console.log(m.t, e.message); return { t: m.t, error: `${e.message}. The card is still locked.` }; } }
+    if (m.t === "push") return { t: m.t, ...(await this.phone(role, m)) };
     const r = m.t === "pay" ? await this.pay(m) : m.t === "money" && role === "family" ? await this.money(m) : await this.from(role, m);
     return { t: m.t, ...r };
   }
   // Same as the live connection, for networks that block it.
   async http(key, m) {
     const role = await this.role(key);
-    if (!role) return { gone: true };
+    if (!role) return await this.waiting(key) ? this.soon() : { gone: true };
     const r = m ? await this.said(role, m) : undefined;
     return { r, v: view(await this.get(), role), now: Date.now() };
   }
@@ -69,7 +78,7 @@ export class Circle extends DurableObject {
   // An action from a person, on the web or in Telegram.
   async from(role, m) {
     if (!may[role].includes(m.t)) return { error: "You cannot do that." };
-    const a = { t: m.t, id: m.id, by: role, mins: m.mins, rules: m.rules, what: m.what, amount: m.amount, day: m.day, name: m.name };
+    const a = { t: m.t, id: m.id, by: role, mins: m.mins, rules: m.rules, what: m.what, amount: m.amount, day: m.day, name: m.name, text: m.text };
     if (m.t === "yes" && !(this.q?.id === m.id && this.q.role === role && m.sig)) {
       const n = await this.need(role, m.id); if (n.error) return n;
       if (n.usd) return { error: "Open Latch to say yes. The money comes from your wallet." };
@@ -77,6 +86,8 @@ export class Circle extends DurableObject {
     if (m.t === "bill") { const s = await this.get(), b = s.bills.find(x => x.id === m.id), add = b && this.pays(s) && s.lock === "locked" ? load(await this.balance(), b.amount) : 0; if (add && !(s.wal.family?.allow > add * 1.04 + .2)) return { error: `It cannot open right now. Ask ${s.family.name}.` }; }
     if (m.t === "addbill") a.id = rnd(4);
     if (m.t === "backup") { a.key = rnd(16); const r = await this.run(a); return r.error ? r : { ok: true, key: a.key }; }
+    if (m.t === "warn") a.id = rnd(4);
+    if (m.t === "move") { a.key = rnd(16); if (this.env.MOVE_WAIT) a.wait = Number(this.env.MOVE_WAIT); const r = await this.run(a); return r.error ? r : { ok: true, key: a.key }; }
     if (m.t === "ask") {
       const s = await this.get();
       Object.assign(a, { id: rnd(4), onCall: !!m.onCall });
@@ -90,9 +101,30 @@ export class Circle extends DurableObject {
     await this.put(s);
     this.show();
     for (const f of fx) if (f.to) this.ctx.waitUntil(this.tell(f));
+    for (const f of fx) if (f.drop) await this.drop(f.drop);
     for (const f of fx) if (f.card) await this.card(f.card);
     await this.plan();
     return { ok: true };
+  }
+  // The old phone is out: its screen, its alerts and anything it was about to sign.
+  async drop(role) {
+    this.q = this.go = this.al = null;
+    for (const ws of this.ctx.getWebSockets()) if (ws.deserializeAttachment()?.role === role) try { ws.send(JSON.stringify({ gone: true })); ws.close(4001, "moved"); } catch {}
+    const p = (await this.ctx.storage.get("push")) || {}; p[role] = []; await this.ctx.storage.put("push", p);
+  }
+  async phone(role, m) {
+    const p = (await this.ctx.storage.get("push")) || {}, sub = sane(m.sub, this.env.PUSH_TEST); if (!sub) return { error: "This phone's alerts are not supported." };
+    p[role] = (p[role] || []).filter(x => x.endpoint !== sub.endpoint); if (!m.off) p[role] = [sub, ...p[role]].slice(0, 4);
+    await this.ctx.storage.put("push", p); return { ok: true, on: !m.off };
+  }
+  async ring(to, msg, btn) {
+    const p = await this.ctx.storage.get("push"), l = p?.[to]; if (!l?.length) return;
+    const v = await this.env.HUB.get(this.env.HUB.idFromName("hub")).vapid(), [title, ...rest] = msg.split("\n\n"), s = await this.get();
+    const text = JSON.stringify({ title: title.slice(0, 180), body: rest.join("\n").slice(0, 500), url: "/c/" + s.id, tag: s.id, keep: btn === "yesno" || btn === "safe" });
+    for (const sub of l) {
+      const st = await send(v, sub, text, this.env.SITE).catch(e => (console.log("push", e.message), 0));
+      if (st === 404 || st === 410) { const n = (await this.ctx.storage.get("push")) || {}; n[to] = (n[to] || []).filter(x => x.endpoint !== sub.endpoint); await this.ctx.storage.put("push", n); }
+    }
   }
   async card(cmd) {
     const s = await this.get(), v = vibed(this.env);
@@ -276,6 +308,7 @@ export class Circle extends DurableObject {
 
   // Telegram
   async tell({ to, msg, btn }) {
+    await this.ring(to, msg, btn).catch(e => console.log("ring", e.message));
     const s = await this.get(), chat = s[to]?.chat;
     if (!chat || !this.env.TG_TOKEN) return;
     const b = (text, d) => ({ text, callback_data: d });
@@ -344,6 +377,36 @@ export class Hub extends DurableObject {
     const k = `t:${new Date().toISOString().slice(0, 13)}:${ip}`, x = (await this.look(k)) || 0; if (x >= 40) return;
     await this.ctx.storage.put({ [k]: x + 1, checks: ((await this.look("checks")) || 0) + 1 });
   }
+  async vapid() { let v = await this.look("vapid"); if (!v) await this.set("vapid", v = await newKeys()); return v; }
+
+  // Fingerprint sign-in. Runs in its own instance. The vault is whatever the phone saved, locked on the phone when it can be.
+  async keys(op, m, origin, ip) {
+    try {
+      if (op === "start") {
+        const k = `k:${new Date().toISOString().slice(0, 13)}:${ip}`, x = (await this.look(k)) || 0; if (x >= 60) throw new Error("Too many tries. Wait an hour");
+        for (const [c, at] of await this.ctx.storage.list({ prefix: "ch:", limit: 60 })) if (Date.now() - at > 300e3) await this.ctx.storage.delete(c);
+        const c = rnd(32); await this.ctx.storage.put({ [k]: x + 1, ["ch:" + c]: Date.now() }); return { challenge: c };
+      }
+      const id = String(m.id || ""), at = "pk:" + id; if (!/^[\w-]{16,700}$/.test(id)) throw new Error("That key looks wrong");
+      if (String(m.vault || "").length > 9000) throw new Error("Too much to save");
+      if (op === "new" || op === "in") {
+        const c = "ch:" + m.challenge, when = await this.look(c); await this.ctx.storage.delete(c);
+        if (!when || Date.now() - when > 300e3) throw new Error("That took too long. Try again");
+        // The phone signs the challenge as bytes, so it comes back in its own spelling.
+        const said = btoa(String(m.challenge).match(/../g).map(h => String.fromCharCode(parseInt(h, 16))).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+        const token = rnd(24), mark = await hmac("latch token", token);
+        if (op === "new") { if (await this.look(at)) throw new Error("Already saved"); await this.set(at, { ...(await made(m, said, origin)), vault: String(m.vault || ""), marks: [mark] }); return { token }; }
+        const r = await this.look(at); if (!r) throw new Error("Latch does not know this fingerprint. Set up a card first");
+        await proved(m, r, said, origin);
+        await this.set(at, { ...r, marks: [mark, ...r.marks].slice(0, 6) }); return { token, vault: r.vault };
+      }
+      const r = await this.look(at), mark = await hmac("latch token", String(m.token || "")); if (!r || !r.marks.some(x => same(x, mark))) return { error: "Sign in again", out: true };
+      if (op === "get") return { vault: r.vault };
+      if (op === "save") { await this.set(at, { ...r, vault: String(m.vault || "") }); return { ok: true }; }
+      if (op === "drop") { await this.ctx.storage.delete(at); return { ok: true }; }
+      throw new Error("Unknown");
+    } catch (e) { return { error: e.message + "." }; }
+  }
   async bot() {
     if (!this.env.TG_TOKEN) return null;
     const tag = (await hmac(this.env.TG_TOKEN, "tag")).slice(0, 12), old = await this.look("bot");
@@ -364,6 +427,12 @@ export default {
     if (p === "/noble.js") return file(noble, "text/javascript");
     if (p === "/shared.js") return file(shared, "text/javascript");
     if (p === "/app.js") return file(js, "text/javascript");
+    if (p === "/sw.js") return file(sw, "text/javascript");
+    if (p === "/app.webmanifest") return file(JSON.stringify({ name: "Latch", short_name: "Latch", description: "A virtual card that stays locked until you say yes.", id: "/family", start_url: "/family", scope: "/", display: "standalone", background_color: "#eaeae7", theme_color: "#0c0c0d", icons: [192, 512].flatMap(n => ["any", "maskable"].map(purpose => ({ src: `/icon-${n}.png`, sizes: `${n}x${n}`, type: "image/png", purpose }))) }), "application/manifest+json");
+    const ic = p.match(/^\/icon-(180|192|512|96)\.png$/); if (ic) return new Response(un(JSON.parse(icons)[ic[1]]), { headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } });
+    if (p === "/api/push") return json({ key: (await hub.vapid()).pub });
+    const kk = p.match(/^\/api\/key\/(start|new|in|get|save|drop)$/);
+    if (kk && req.method === "POST") { const o = req.headers.get("origin"); if (o && o !== u.origin) return json({ error: "No" }, 400); return json(await env.HUB.get(env.HUB.idFromName("keys")).keys(kk[1], await req.json().catch(() => ({})), u.origin, req.headers.get("cf-connecting-ip") || "local")); }
     if (p === "/api/status") return json({ card: env.VIBED_KEY ? (env.VIBED_KEY.startsWith("vbd_test_") ? "vibed-test" : "live-key-not-used") : "none", telegram: await hub.bot().catch(() => null), codes: !!env.VIBED_WEBHOOK_SECRET, checks: (await hub.look("checks")) || 0, solana: { net: "devnet", ...(await env.HUB.get(env.HUB.idFromName("sol")).sol("info")) } });
     // Counts that a check happened. The message itself never leaves the phone.
     if (p === "/api/checked" && req.method === "POST") { await hub.tally(req.headers.get("cf-connecting-ip") || "local"); return json({ ok: true }); }

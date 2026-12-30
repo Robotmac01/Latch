@@ -10,4 +10,6 @@ copyFileSync("dist/shared.js", "dist/shared.txt");
 await build({ ...o, entryPoints: ["web/app.js"], outfile: "dist/app.txt", external: ["https://*"], plugins: [shared] });
 await build({ entryPoints: ["web/style.css"], minify: true, outfile: "dist/style.txt" });
 copyFileSync("web/index.html", "dist/index.txt");
+copyFileSync("web/icons.json", "dist/icons.txt");
+await build({ ...o, entryPoints: ["web/sw.js"], outfile: "dist/sw.txt" });
 await build({ ...o, entryPoints: ["src/worker.js"], outfile: "dist/worker.js", external: ["cloudflare:workers", "*.txt"], plugins: [shared] });

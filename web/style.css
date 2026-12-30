@@ -80,7 +80,7 @@ footer{padding:0 clamp(10px,1.6vw,24px) clamp(10px,1.6vw,24px)}
 .mark b{font-weight:inherit;color:#0000;background:linear-gradient(#fff 24%,#9a9ea2 66%,#4b4c4e);-webkit-background-clip:text;background-clip:text;padding:.08em .05em .1em 0;margin:-.08em 0 -.1em;transition:transform .7s cubic-bezier(.3,1.6,.5,1) .12s}.mark b:nth-of-type(even){transform:translateY(calc(6%*(1 - var(--l)))) rotate(calc(5deg*(1 - var(--l))))}.mark b:nth-of-type(odd){transform:translateY(calc(-5%*(1 - var(--l)))) rotate(calc(-4deg*(1 - var(--l))))}
 .bolt{position:absolute;z-index:1;left:-10%;top:52%;height:6.5%;width:120%;background:linear-gradient(#f4f5f5,#c3c6c9 40%,#8f9397);border-radius:99px;box-shadow:0 8px 20px #000a;transform:translateX(calc(-101%*(1 - var(--l))));transition:transform .7s cubic-bezier(.6,0,.2,1)}
 @media(min-width:761px){:root{--u:clamp(1.1px,min(100vw/735,100vh/500),2.3px)}}
-@media(max-width:760px){.nav{height:56px}.nav nav{gap:14px}.nav nav a:not(.btn,[href="/check"]){display:none}.fold{padding-top:56px}.rocks{height:31vh}
+@media(max-width:760px){.nav{height:56px}.nav nav{gap:14px}.nav nav a:not(.btn,#in){display:none}.fold{padding-top:56px}.rocks{height:31vh}
 .fold h1{font-size:clamp(35px,10vw,44px);margin-top:clamp(18px,4.2vh,40px)}.join{height:50px;margin-top:20px;width:calc(100% - 40px);max-width:360px}.join .btn{flex:1;font-size:16px;padding:0 10px;gap:8px}.fold>p{font-size:16px;line-height:1.4;margin-top:14px;padding:0 24px}
 .graphic{width:min(76vw,310px,42vh);margin-top:clamp(24px,4vh,38px)}.transactions{padding-top:8px;gap:6px}.transaction{height:50px;font-size:15px;gap:10px;padding:0 12px}.transaction small{font-size:13px}.transaction i{width:26px;height:26px}
 .can{padding:76px 0 60px}.cells{grid-template-columns:1fr;margin-top:40px}.cells li,.cells li:nth-child(3n+1){padding:24px 0 26px;border-left:0;border-bottom:1px solid var(--line)}.cells li:nth-child(n+4){border-bottom:1px solid var(--line)}.cells li:last-child{border-bottom:0}.cells h3{font-size:29px}
@@ -182,6 +182,17 @@ textarea,input{width:100%;font:400 18px/1.4 var(--f);color:#000;background:var(-
 .purse b,.ledger b,.trio b,.fund b,.home #A .state,.mine b{font-weight:400;letter-spacing:-.03em}.ledger b{font-size:27px}
 .ease [aria-pressed=true]{--b:#080808;--h:#262626;--c:#fff}
 .rail .logo i{background:var(--mint)}
+/* Sign in, alerts, warnings and a lost phone. */
+.home #A :is(.warned,.moving) .big{color:inherit}.home #A :is(.warned,.moving) .btn.dark{--b:#fff;--h:#f3f3f1;--c:#111;border-color:#0000001f}
+/* Only the message, when there is no dashboard to show. */
+body.alone :is(.home,.app)>:not(#A){display:none}body.alone :is(.dock,.rail nav,.unsaved){display:none!important}
+.av.two{grid-template-columns:1fr}
+.unsaved{display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;background:#fff;padding:14px 18px;margin-bottom:16px;border-left:4px solid var(--mint)}.unsaved span{flex:1;min-width:200px}
+.keep{display:grid;gap:12px;border-top:1px solid var(--line);padding-top:16px}.keep p:not(.err){color:var(--soft)}
+.warned,.moving{display:grid;gap:12px;padding:18px;background:#e6f6f0;color:#0c2b22;border-radius:3px}.warned{background:#f6e6e4;color:#4a1712}.warned q{overflow-wrap:anywhere;white-space:pre-wrap;max-height:9em;overflow:auto}.warned .btn{justify-self:start}
+.mic{justify-self:stretch;white-space:normal;line-height:1.3;padding:8px 20px}.mic i{width:18px;height:18px;flex:none;background:currentColor;-webkit-mask:var(--mi) center/contain no-repeat;mask:var(--mi) center/contain no-repeat;--mi:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zM6 12a6 6 0 0 0 12 0M12 18v3'/%3E%3C/svg%3E")}.mic.on{background:#a33a30;border-color:#a33a30;color:#fff}.mic.on i{animation:beat .7s infinite alternate}@keyframes beat{to{transform:scale(1.3)}}
+.phone li{flex-wrap:wrap}.this:empty{display:none}
+@media(max-width:760px){.nav nav{gap:18px}}
 @media print{body *{visibility:hidden}.tab,.tab *{visibility:visible}.tab{position:absolute;left:0;top:0;width:100%}.noprint,.noprint *,.toast,.toast *{visibility:hidden!important}.tab .scroll{overflow:visible}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 @media(prefers-reduced-motion:reduce){*:not(.lid,.lid *,.slip){animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 .toast{color:#fff!important}.spend .none{margin:16px 0}.spend .next{margin-top:0}

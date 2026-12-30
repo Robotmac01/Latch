@@ -1,4 +1,5 @@
 import { marks } from "../src/rules.js";
+import { families, api } from "./store.js";
 // Is this a scam? Works alone: no card, no sign-up. The message stays on the phone, and in the link you choose to send.
 const esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const WHY = {
@@ -33,11 +34,12 @@ export function check(app) {
   app.innerHTML = `<div class="scam"><h1>Is this a scam?</h1><p class="sub">Paste the message. It stays on this phone.</p>
     <form><textarea rows="6" maxlength="1200" aria-label="Message" placeholder="Paste or type the message here"></textarea><div class="row"><button class="btn go">Check it</button><button class="btn line" type="button" data-paste>Paste</button></div><div class="tries"><span>Or try one</span>${Object.keys(TRY).map(k => `<button type="button" data-try="${k}">${k}</button>`).join("")}</div></form>
     <section class="out" hidden aria-live="polite"></section>
-    <aside class="next2"><h2>Still not sure? Ask family.</h2><p>They see the message, the warning signs, and two ready answers.</p><a class="btn sun go" id="ask" hidden target="_blank" rel="noopener">Ask family on WhatsApp</a><a class="btn line" href="/start">Set up a card for them</a></aside></div>`;
+    <aside class="next2"><h2>Still not sure? Ask family.</h2><p>They see the message, the warning signs, and two ready answers.</p>${families().length ? `<button class="btn lime" type="button" id="warn" hidden>Warn everyone on Latch</button>` : ""}<a class="btn sun go" id="ask" hidden target="_blank" rel="noopener">Ask family on WhatsApp</a><a class="btn line" href="/start">Set up a card for them</a></aside></div>`;
   const f = $("form"), box = $("textarea"), out = $(".out"), ask = $("#ask"); let last;
   f.onsubmit = e => {
     e.preventDefault(); const t = box.value.trim(); if (!t) return box.focus();
-    out.innerHTML = result(t).html; out.hidden = false; ask.hidden = false;
+    out.innerHTML = result(t).html; out.hidden = false; ask.hidden = false; const w = $("#warn");
+    if (w) { w.hidden = false; w.disabled = false; w.textContent = "Warn everyone on Latch"; w.onclick = async () => { w.disabled = true; const r = await Promise.all(families().map(c => api("/api/c/" + c.id, { key: c.key, m: { t: "warn", text: t } }).then(x => x.r, () => null))); const ok = r.some(x => x?.ok); w.textContent = ok ? "They have been warned" : r.find(x => x?.error)?.error || "It did not send. Try again"; w.disabled = ok; }; }
     ask.href = wa(`I got this message. Is it real?\n${location.origin}/check#m=${enc(t)}`);
     if (t !== last && !Object.values(TRY).includes(t)) fetch("/api/checked", { method: "POST" }).catch(() => {}); last = t;
     out.scrollIntoView({ behavior: "smooth", block: "start" });

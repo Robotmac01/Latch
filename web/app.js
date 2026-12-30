@@ -1,10 +1,16 @@
-import { signs, load } from "../src/rules.js";
+import { signs, load, heard } from "../src/rules.js";
+import { mem, cards, keepCard, dropCard, mine, keepMine } from "./store.js";
+import { able, account, save, signIn, sync } from "./account.js";
+import { ios, installed, canInstall, install, canAlert, alerts, alertsOn, alertsOff } from "./phone.js";
 import { me, approve, receipt } from "./wallet.js";
 import { check } from "./check.js";
 import { board, shell } from "./family.js";
 import { LANGS, say, speak } from "./words.js";
 const $ = (s, el = document) => el.querySelector(s);
 const esc = t => String(t ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+// On an iPhone, a personal link must keep its key when it is added to the Home Screen, so no app file is offered there.
+if (!(ios && location.pathname.startsWith("/c/"))) document.head.insertAdjacentHTML("beforeend", `<link rel="manifest" href="/app.webmanifest">`);
+if (cards().length || mine().length) { $("#in").textContent = "Dashboard"; }
 const path = location.pathname, app = $("#app"), home = $("#home");
 
 const clamp = x => Math.max(0, Math.min(1, x));
@@ -47,8 +53,19 @@ function slide(el, label, done, on) {
 const time = t => new Date(t).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 
 const LOCK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>`;
-// Small choices this phone remembers.
-const mem = { get(k, d) { try { return JSON.parse(localStorage["latch." + k]) ?? d; } catch { return d; } }, set(k, v) { try { localStorage["latch." + k] = JSON.stringify(v); } catch {} } };
+
+// Say it instead of typing it. The phone's own speech service listens. Nothing is sent to the family until Ask is pressed.
+const EAR = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
+let hearing;
+function listen(b, t, lang, done, bad) {
+  if (hearing) return hearing.stop();
+  const s = hearing = new EAR(), label = $("span", b); s.lang = { en: "en-NG", pcm: "en-NG", yo: "yo-NG", ig: "ig-NG", ha: "ha-NG" }[lang]; s.interimResults = true;
+  b.classList.add("on"); label.textContent = t.hear; let text = "";
+  s.onresult = e => { text = [...e.results].map(r => r[0].transcript).join(" "); label.textContent = text; };
+  s.onerror = e => bad(e.error === "not-allowed" ? "The microphone is blocked. Allow it in your browser settings." : e.error === "no-speech" ? "Nothing was heard. Try again." : e.error === "language-not-supported" ? "This phone cannot listen in that language." : "It could not listen. Type it instead.");
+  s.onend = () => { hearing = null; b.classList.remove("on"); label.textContent = t.tell; if (text) done(text); };
+  s.start();
+}
 
 // One person's live screen.
 function pane(el, id, role, key, test, on = {}) {
@@ -57,6 +74,7 @@ function pane(el, id, role, key, test, on = {}) {
   el.innerHTML = `<p class="big">Connecting</p>`;
   const live = () => ws?.readyState === 1;
   const post = m => fetch("/api/c/" + id, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, m }) }).then(r => r.json()).then(r => { if (miss > 2) note(""); miss = 0; got(r); }, () => { if (++miss > 2 || m) note("No connection. Trying again.", "bad"); });
+  let saw = mem.get("saw", []), asking = false, given;
   let slid, made; const usd = n => "$" + (Math.round(n * 100) / 100).toFixed(n % 1 ? 2 : 0);
   const send = m => m.t === "allow" && !m.pub ? me.then(pub => send({ ...m, pub })) : live() ? ws.send(JSON.stringify(m)) : post(m);
   const note = (t, c = "") => { const n = $(".live", el); if (n) { n.className = "live note " + c; n.textContent = t; n.hidden = !t; } };
@@ -67,12 +85,15 @@ function pane(el, id, role, key, test, on = {}) {
     ws.onmessage = e => got(JSON.parse(e.data));
   };
   const got = m => {
-      if (m.gone) { clearInterval(poll); el.innerHTML = `<h2>This link does not work.</h2><a class="btn" href="/start">Set up a card</a>`; return; }
+      if (m.wait) { on.alone?.(true); el.innerHTML = `<h2>Almost there.</h2><p>${esc(m.wait)} has to agree first. Keep this page open, it opens by itself.</p>`; sig = null; return; }
+      if (m.gone) { clearInterval(poll); on.gone?.(); on.alone?.(true); el.innerHTML = on.gone ? `<h2>This link has ended.</h2><p>The dashboard moved to another phone, or this link was replaced.</p><div class="row"><a class="btn" href="/family">Sign in</a></div>` : `<h2>This link does not work.</h2><a class="btn" href="/start">Set up a card</a>`; return; }
       if (m.v) { skew = m.now - Date.now(); v = m.v; draw(); on.view?.(v); }
       if (m.r) reply(m.r);
   };
   function reply(r) {
     if (on.reply?.(r)) return;
+    if (r.t === "push") return void (r.error && note(r.error, "bad"));
+    if (r.t === "move" && r.key) { given = `${location.origin}/c/${id}#f.${r.key}`; asking = false; sig = null; return draw(); }
     if (r.t === "quote" && !r.error) {
       if (!r.q) return void send({ t: "yes", id: r.id });
       slid?.say(`Signing ${usd(r.total)}`);
@@ -88,7 +109,7 @@ function pane(el, id, role, key, test, on = {}) {
     const open = v.lock === "open", kin = role !== "parent", fam = role === "family", t = say(kin ? "en" : lang, v.family);
     if (was && was !== v.lock && (open || was === "open")) clunk(open);
     was = v.lock;
-    const s = JSON.stringify([v.lock, v.ask, v.held, v.code, v.card, v.mins, v.due, v.step, v.open, v.pay, lang, big, v.ask?.cool > Date.now() + skew]);
+    const s = JSON.stringify([v.lock, v.ask, v.held, v.code, v.card, v.mins, v.due, v.step, v.open, v.pay, v.warns, v.move && [v.move.ready, v.move.ready > Date.now() + skew], saw, asking, lang, big, v.ask?.cool > Date.now() + skew]);
     // The wallet is made the first time there is something to pay.
     if (kin && v.pay && !made && adds()) { made = true; me.then(pub => v.wallet?.pub === pub || send({ t: "wallet", pub })); }
     if (s === sig) return void ($(".log", el).innerHTML = logs());
@@ -98,8 +119,8 @@ function pane(el, id, role, key, test, on = {}) {
     el.classList.toggle("huge", big && !kin);
     el.innerHTML = `<div class="top"><span>${esc(fam ? v.family : kin ? v.backup : v.parent)}'s phone</span><span>${state}</span></div>
       <div class="vc ${folded ? "open" : ""}"><div class="bank-card ${fam ? "orange" : kin ? "metal" : "travel"}"><em>Vibe</em><i class="chip"></i><b>${esc(v.parent)}'s card</b></div><div class="slip"><span>Open for one payment</span><span class="left"></span></div><div class="lid"><div class="bank-card black"><em>Vibe</em><i class="chip"></i><b>${LOCK}${v.card?.last4 ? "···· " + esc(v.card.last4) : "Locked"}</b></div></div></div>
-      <div class="side"><p class="state">${state}</p><p class="live note" aria-live="polite" hidden></p>${kin ? family(open, fam) : parent(open, t)}
-      ${test && !fam ? `<div class="row"><button class="btn dark pay" data-n="${open && v.open || 5}">${open && v.open ? "Pay" : "Try to pay"} $${open && v.open || 5}</button>${open && v.open && v.card ? `<button class="btn dark pay" data-n="200">Shop tries $200</button>` : ""}</div>` : ""}<ul class="log">${logs()}</ul></div>`;
+      <div class="side"><p class="state">${state}</p><p class="live note" aria-live="polite" hidden></p>${news()}${kin ? family(open, fam) : parent(open, t)}
+      ${test && !fam ? `<div class="row"><button class="btn dark pay" data-n="${open && v.open || 5}">${open && v.open ? "Pay" : "Try to pay"} $${open && v.open || 5}</button>${open && v.open && v.card ? `<button class="btn dark pay" data-n="200">Shop tries $200</button>` : ""}</div>` : ""}<ul class="log">${logs()}</ul>${role !== "family" && !test ? phoneRow(kin) : ""}</div>`;
     const c = $(".vc", el);
     if (folded !== open) { folded = open; c.offsetWidth; requestAnimationFrame(() => c.classList.toggle("open", open)); }
     if (L) note(...L);
@@ -109,9 +130,16 @@ function pane(el, id, role, key, test, on = {}) {
   const logs = () => v.log.map(l => `<li><time>${time(l.at)}</time><span>${esc(l.text)}${receipt(l.sig)}</span></li>`).join("");
   const parent = (open, t) => (open ? `<p class="big">${t.open}</p><button class="btn lock">${t.lock}</button>`
     : v.ask ? `<p class="big">${esc(t.asked)}</p><p class="note">${t.other}</p>`
-    : `${v.due?.length ? `<div class="field"><b>${t.bills}</b>${v.due.map(b => `<button class="btn sun due" data-b="${b.id}">${esc(b.what)}, $${b.amount}</button>`).join("")}</div>` : ""}<form class="ask field"><label>${t.what}<input name="what" maxlength="140" required autocomplete="off"></label><label>${t.much}<input name="amount" inputmode="decimal" autocomplete="off"></label><button class="btn">${esc(t.ask)}</button></form>
+    : `${v.due?.length ? `<div class="field"><b>${t.bills}</b>${v.due.map(b => `<button class="btn sun due" data-b="${b.id}">${esc(b.what)}, $${b.amount}</button>`).join("")}</div>` : ""}<form class="ask field">${EAR ? `<button type="button" class="btn dark mic"><i></i><span>${t.tell}</span></button>` : ""}<label>${t.what}<input name="what" maxlength="140" required autocomplete="off"></label><label>${t.much}<input name="amount" inputmode="decimal" autocomplete="off"></label><button class="btn">${esc(t.ask)}</button></form>
        <div class="call field" hidden><p class="big">${t.phone}</p><div class="row"><button class="btn" data-c="1">${t.yes}</button><button class="btn dark" data-c="0">${t.no}</button></div></div>`)
     + `<div class="ease"><button data-big aria-pressed="${big}">${t.big}</button><button data-read>${t.read}</button><select aria-label="Language">${Object.entries(LANGS).map(([k, n]) => `<option value="${k}"${k === lang ? " selected" : ""}>${n}</option>`).join("")}</select></div>`;
+  // A scam message someone in the family shared, and a dashboard moving to a new phone.
+  const news = () => { const w = v.warns?.find(x => !saw.includes(x.id)), m = v.move, F = esc(v.family), B = esc(v.backup), me = role === "parent" ? v.parent : role === "family" ? v.family : v.backup, soon = m && m.ready > Date.now() + skew;
+    return (m ? role === "parent" ? `<div class="moving"><p class="big">${B} says ${F} has a new phone.</p><p>Call ${F} on the number you know. If it is true, say yes.</p><div class="row"><button class="btn" data-mv="moveyes"${soon ? " disabled" : ""}>Yes, it is true<span class="ready"></span></button><button class="btn dark" data-mv="movestop">No, stop it</button></div></div>`
+      : role === "family" ? `<div class="held"><p class="big">${B} is moving your dashboard to a new phone.</p><p>If you did not ask for this, stop it now.</p><button class="btn" data-mv="movestop">Stop it</button></div>`
+      : `<div class="moving"><p class="big">Waiting for ${esc(v.parent)} to agree.</p>${given ? `<p>Send this link to ${F}. It works after ${esc(v.parent)} says yes. It is shown once.</p>` : ""}<div class="row">${given ? `<button class="btn" data-give>Send the link</button>` : ""}<button class="btn dark" data-mv="movestop">Stop it</button></div></div>` : "")
+      + (w ? `<div class="warned"><p class="big">${w.by === me ? "You warned everyone." : `${esc(w.by)} got a scam message.`}</p><q>${esc(w.text)}</q><p>If you get it, don't pay and don't reply.</p><button class="btn dark" data-saw="${w.id}">OK</button></div>` : ""); };
+  const phoneRow = kin => `<div class="ease this">${canAlert() || ios ? `<button data-ring>Alerts</button>` : ""}${canInstall() ? `<button data-home>Add to Home Screen</button>` : ""}${role === "backup" && !v.move ? `<button data-lost>${esc(v.family)} lost their phone</button>` : ""}</div>${asking ? `<div class="moving"><p class="big">Did you speak to ${esc(v.family)}?</p><p>Call the number you know. Never do this because of a message. ${esc(v.parent)} has to agree too.</p><div class="row"><button class="btn" data-mv="move">Yes, we spoke</button><button class="btn dark" data-lost>Not yet</button></div></div>` : ""}`;
   const cooling = () => v.ask?.cool > Date.now() + skew;
   const adds = () => v.pay && v.card?.ready && v.ask?.amount ? load(v.card.balance, v.ask.amount) : 0;
   // What a yes will do, before it is said.
@@ -133,12 +161,19 @@ function pane(el, id, role, key, test, on = {}) {
     on(".no", () => send({ t: "no", id: v.ask.id })); on(".safe", () => send({ t: "safe" })); on(".lock", () => send({ t: "lock" }));
     on("[data-m]", b => send({ t: "mins", mins: +b.dataset.m })); on(".pay", b => { note("Paying"); send({ t: "pay", amount: +b.dataset.n }); }); on(".money", () => send({ t: "money", amount: 20 }));
     on(".due", b => send({ t: "bill", id: b.dataset.b }));
+    on("[data-saw]", b => { mem.set("saw", saw = [b.dataset.saw, ...saw].slice(0, 30)); draw(); });
+    on("[data-mv]", b => { if (b.dataset.mv === "movestop") given = null; b.disabled = true; send({ t: b.dataset.mv }); });
+    on("[data-lost]", () => { asking = !asking; draw(); });
+    on("[data-give]", async b => { try { if (navigator.share) await navigator.share({ title: "Your new Latch link", url: given }); else { await navigator.clipboard.writeText(given); b.textContent = "Link copied"; } } catch {} });
+    on("[data-home]", async () => note(await install()));
+    const ring = $("[data-ring]", el); if (ring) { alerts().then(s => { ring.setAttribute("aria-pressed", !!s && mem.get("ring", []).includes(id)); if (s && mem.get("ring", []).includes(id)) ring.textContent = "Alerts on"; }); ring.onclick = async () => { const l = mem.get("ring", []), is = ring.getAttribute("aria-pressed") === "true"; if (is) { await alertsOff(send); mem.set("ring", l.filter(x => x !== id)); note("Alerts are off."); } else { const e = await alertsOn(send); if (e) return note(e, "bad"); mem.set("ring", [id, ...l]); note("Alerts are on.", "good"); } sig = null; const n = $(".live", el), k = [n.textContent, n.className.replace("live note ", "")]; draw(); note(...k); }; }
+    const mic = $(".mic", el); if (mic) mic.onclick = () => listen(mic, say(lang, v.family), lang, x => { const h = heard(x); f.what.value = h.what; if (h.amount) f.amount.value = h.amount; note(""); }, m => note(m, "bad"));
     on("[data-big]", () => { mem.set("big", big = !big); draw(); });
     on("[data-read]", () => { const call = $(".call", el), t = say(lang, v.family); const m = speak(v.lock === "open" ? t.open : v.ask ? `${t.asked} ${t.other}` : call && !call.hidden ? t.phone : `${t.sLocked}. ${t.what}`, lang); if (m) note(m); });
     if ($(".ease select", el)) $(".ease select", el).onchange = e => { mem.set("lang", lang = e.target.value); draw(); };
   }
   const mmss = at => { const s = Math.max(0, Math.round((at - Date.now() - skew) / 1000)); return `${s / 60 | 0}:${String(s % 60).padStart(2, "0")}`; };
-  setInterval(() => { if (!v) return; const c = cooling(); if (cooled && !c) draw(); cooled = c; const w = $(".cooling", el); if (w && c) w.textContent = mmss(v.ask.cool); const l = $(".left", el); if (l && v.until) l.textContent = mmss(v.until); }, 250);
+  setInterval(() => { if (!v) return; const c = cooling(); if (cooled && !c) draw(); cooled = c; if (v.move) { const n = $(".ready", el), left = v.move.ready > Date.now() + skew; if (n) n.textContent = left ? ` ${mmss(v.move.ready)}` : ""; if (n && !left && n.parentNode.disabled) draw(); } const w = $(".cooling", el); if (w && c) w.textContent = mmss(v.ask.cool); const l = $(".left", el); if (l && v.until) l.textContent = mmss(v.until); }, 250);
   connect();
   poll = setInterval(() => live() || document.hidden || post(), 1500);
   return send;
@@ -147,21 +182,22 @@ function pane(el, id, role, key, test, on = {}) {
 const make = b => fetch("/api/new", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tz: Intl.DateTimeFormat().resolvedOptions().timeZone, ...b }) }).then(r => r.json());
 const link = (c, r) => `${location.origin}/c/${c.id}#${r[0]}.${c[r]}`;
 async function qr(el, text) { try { const { renderSVG } = await import("https://cdn.jsdelivr.net/npm/uqr@0.1.2/+esm"); el.innerHTML = renderSVG(text, { border: 1 }); } catch { el.remove(); } }
-// Cards this phone looks after. Only the family's own links are kept, and only here.
-const cards = () => mem.get("cards", []);
-const keepCard = (id, key, name) => { const l = cards().filter(c => c.id !== id); mem.set("cards", [{ id, key, name }, ...l].slice(0, 12)); };
 function dashboard(id, key) {
   if (!cards().some(c => c.id === id)) keepCard(id, key, "Card");
-  const list = cards(), root = document.body; root.classList.add("bare");
+  const list = cards(), root = document.body; root.classList.add("bare"); sync();
   show(shell(list.map(c => `<a href="/c/${c.id}#f.${c.key}" data-id="${c.id}" ${c.id === id ? `aria-current="true"` : ""}><i class="mini"></i><span>${esc(c.name)}</span><small></small></a>`).join("") + `<a class="new" href="/start"><i class="mini">+</i><span>Add a card</span></a>`));
   root.onclick = e => { const a = e.target.closest(".mine a[data-id]"); if (a) { e.preventDefault(); if (a.dataset.id !== id) { history.pushState(0, "", a.href); location.reload(); } } };
   const state = (cid, x) => { app.querySelectorAll(`[data-id="${cid}"] small`).forEach(n => { n.textContent = x.gone ? "Gone" : x.v.held ? "Alarm" : x.v.ask ? "Asking" : x.v.lock === "open" ? "Open" : "Locked"; n.className = x.v?.held || x.v?.ask ? "hot" : ""; if (x.v) n.previousElementSibling.textContent = x.v.parent; }); };
   const look = () => document.hidden || list.forEach(c => c.id !== id && fetch("/api/c/" + c.id, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: c.key }) }).then(r => r.json()).then(x => state(c.id, x)).catch(() => {}));
   if (list.length > 1) { look(); setInterval(look, 5000); }
-  let b; const send = pane($("#A"), id, "family", key, false, { view: v => { if (cards().find(c => c.id === id)?.name !== v.parent) keepCard(id, key, v.parent); b.see(v); state(id, { v }); }, reply: r => b.reply(r) });
+  let b; const send = pane($("#A"), id, "family", key, false, { alone: x => root.classList.toggle("alone", x), view: v => { root.classList.remove("alone"); if (cards().find(c => c.id === id)?.name !== v.parent) keepCard(id, key, v.parent); b.see(v); state(id, { v }); }, gone: () => { dropCard(id); sync(); }, reply: r => b.reply(r) });
   b = board(app, id, send, qr, true);
 }
 const show = h => { app.hidden = false; app.innerHTML = h; };
+function door(why) {
+  show(`<h1>Welcome back</h1><p>${why || "Your fingerprint or face opens your dashboard. No password."}</p><div class="pane">${able ? `<button class="btn" id="enter">Sign in</button><p class="err"></p>` : `<p>This browser has no fingerprint sign in. Open the link you saved.</p>`}<p class="note">New here? <a class="key" href="/start">Set up a card</a></p><p class="note">Lost your phone? Your second person can move your dashboard. They open their own Latch link and tap "lost their phone".</p></div>`);
+  if (able) $("#enter").onclick = async e => { e.target.disabled = true; const r = await signIn(); if (!r.error && cards().length) return location.replace("/family"); e.target.disabled = false; $(".err").textContent = r.error || "No cards are saved with that fingerprint."; };
+}
 
 if (path === "/start") {
   show(`<h1>Set up a virtual card</h1><p>For a parent, a grandparent, anyone you look after.</p><form class="pane"><label class="field">Their name<input name="parent" required placeholder="Mum, Dad, Grandma" maxlength="24"></label><label class="field">Your name<input name="family" placeholder="Ada" maxlength="24"></label><label class="field">Secret word<input name="word" maxlength="24" autocomplete="off" placeholder="One word they would never use" pattern="\\s*\\S+\\s*"></label><p class="note">Tell them the word in person. If they type it, the card is held and you get an alarm.</p><p class="err"></p><button class="btn">Make the card</button></form>`);
@@ -171,8 +207,11 @@ if (path === "/start") {
     if (c.error) { $(".err").textContent = c.error; b.disabled = false; return; }
     keepCard(c.id, c.family, f.parent.value || "Mum");
     const her = link(c, "parent"), you = link(c, "family"), n = f.parent.value || "Mum";
-    show(`<h1>Two links. Don't mix them.</h1><p>Yours opens the card. Theirs can only ask.</p>${st.card === "none" ? `<p class="note">The card is not connected yet. You can test the lock.</p>` : ""}<div class="two"><div class="pane"><h2>For ${esc(n)}</h2><div class="qr"></div><button class="btn send">Send it to ${esc(n)}</button>${st.telegram ? `<a class="btn dark" href="https://t.me/${st.telegram}?start=${c.id}_${c.parent}">Their Telegram link</a>` : ""}</div><div class="pane"><h2>For you</h2><a class="btn" href="${you}">Open your dashboard</a>${st.telegram ? `<a class="btn dark" href="https://t.me/${st.telegram}?start=${c.id}_${c.family}">Answer in Telegram</a>` : ""}<p class="note">This phone remembers it. Save the link too, in case you change phones.</p></div></div>`);
+    show(`<h1>Two links. Don't mix them.</h1><p>Yours opens the card. Theirs can only ask.</p>${st.card === "none" ? `<p class="note">The card is not connected yet. You can test the lock.</p>` : ""}<div class="two"><div class="pane"><h2>For ${esc(n)}</h2><div class="qr"></div><button class="btn send">Send it to ${esc(n)}</button>${st.telegram ? `<a class="btn dark" href="https://t.me/${st.telegram}?start=${c.id}_${c.parent}">Their Telegram link</a>` : ""}</div><div class="pane"><h2>For you</h2><a class="btn" href="${you}">Open your dashboard</a>${st.telegram ? `<a class="btn dark" href="https://t.me/${st.telegram}?start=${c.id}_${c.family}">Answer in Telegram</a>` : ""}<div class="keep">${able ? `<p>Lose this phone and you lose the dashboard. Save it first.</p><button class="btn dark" id="save">${account() ? "Saved with your fingerprint" : "Save with my fingerprint"}</button><p class="err"></p>` : `<p>This phone remembers it. Keep the link somewhere safe too.</p><button class="btn dark" id="copy">Copy my link</button>`}</div></div></div>`);
     qr($(".qr"), her);
+    if ($("#save")) $("#save").onclick = async e => { const b = e.target; if (account()) return; b.disabled = true; const r = await save(n); b.disabled = !r.error; b.textContent = r.error ? "Save with my fingerprint" : "Saved with your fingerprint"; $(".keep .err").textContent = r.error || ""; };
+    if (account()) sync();
+    if ($("#copy")) $("#copy").onclick = async e => { try { await navigator.clipboard.writeText(you); e.target.textContent = "Link copied"; } catch {} };
     $(".send").onclick = async ev => { try { if (navigator.share) await navigator.share({ title: "Your Latch card", url: her }); else { await navigator.clipboard.writeText(her); ev.target.textContent = "Link copied"; } } catch {} };
   };
 } else if (path === "/try") {
@@ -186,15 +225,19 @@ if (path === "/start") {
     pane($("#A"), n.id, "parent", n.parent, true); const send = pane($("#B"), n.id, "family", n.family, true, { view: v => b.see(v), reply: r => b.reply(r) }), b = board($("#D"), n.id, m => send(m), qr); qr($(".qr"), link(n, "family"));
   })().catch(() => $("#st").textContent = "No connection. Reload to try again.");
 } else if (path.startsWith("/c/")) {
-  const [r, k] = location.hash.slice(1).split(".");
-  if (r === "f") dashboard(path.slice(3), k || "");
-  else { show(`<div class="pane" id="A" style="margin:auto"><p>Connecting</p></div>`); pane($("#A"), path.slice(3), r === "b" ? "backup" : "parent", k || "", false); }
+  const id = path.slice(3); let [r, k] = location.hash.slice(1).split(".");
+  // From an alert the link has no key in it. This phone knows which one is its own.
+  if (!k) { const c = cards().find(c => c.id === id), m = mine().find(m => m.id === id); [r, k] = c ? ["f", c.key] : m ? [m.role, m.key] : ["", ""]; }
+  if (r === "f") dashboard(id, k);
+  else if (!k) door("This phone does not have the key for this card.");
+  else { keepMine(id, r, k); show(`<div class="pane" id="A" style="margin:auto"><p>Connecting</p></div>`); pane($("#A"), id, r === "b" ? "backup" : "parent", k, false); }
 } else if (path === "/check") {
   app.hidden = false; check(app);
 } else if (path === "/family") {
-  const c = cards()[0];
+  const c = cards()[0], m = mine()[0];
   if (c) dashboard(c.id, c.key);
-  else show(`<h1>Family</h1><p>No cards on this phone yet.</p><div class="row"><a class="btn" href="/start">Set up a card</a><a class="btn dark" href="/try">Try one first</a></div>`);
+  else if (m) location.replace(`/c/${m.id}#${m.role}.${m.key}`);
+  else door();
 } else {
   home.hidden = false; document.body.classList.add("landing");
   // Slide, or use the switch: the same black card drops and theirs appears.
