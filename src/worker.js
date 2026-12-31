@@ -19,7 +19,6 @@ const SEC = {
   "content-security-policy": "default-src 'self'; img-src 'self' data: https://images.unsplash.com https://res.cloudinary.com/dgqd54pbl/; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; script-src 'self' https://cdn.jsdelivr.net; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"
 };
 const file = (b, type) => new Response(b, { headers: { "content-type": type + ";charset=utf-8", "cache-control": "no-cache", ...SEC } });
-const tg = (env, m, body) => fetch(`${env.TG_URL || "https://api.telegram.org"}/bot${env.TG_TOKEN}/${m}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then(r => r.json());
 
 // One family. Holds the lock, both live screens and the timer that locks the card again.
 export class Circle extends DurableObject {
@@ -82,7 +81,7 @@ export class Circle extends DurableObject {
   }
   webSocketClose(ws) { try { ws.close(); } catch {} }
 
-  // An action from a person, on the web or in Telegram.
+  // An action from a person, live or over plain web requests.
   async from(role, m) {
     if (!may[role].includes(m.t)) return { error: "You cannot do that." };
     const a = { t: m.t, id: m.id, by: role, mins: m.mins, rules: m.rules, what: m.what, amount: m.amount, day: m.day, name: m.name, text: m.text };
@@ -331,52 +330,10 @@ export class Circle extends DurableObject {
     }
   }
 
-  // Telegram
-  async tell({ to, msg, btn }) {
-    await this.ring(to, msg, btn).catch(e => console.log("ring", e.message));
-    const s = await this.get(), chat = s[to]?.chat;
-    if (!chat || !this.env.TG_TOKEN) return;
-    const b = (text, d) => ({ text, callback_data: d });
-    const rows = btn === "yesno" ? [[b("Yes, open it", "yes:" + s.ask?.id), b("No", "no:" + s.ask?.id)]] : btn === "safe" ? [[b(`${s.parent.name} is safe`, "safe:")]] : btn === "lock" ? [[b("Lock it now", "lock:")]] : null;
-    await tg(this.env, "sendMessage", { chat_id: chat, text: msg, ...(rows ? { reply_markup: { inline_keyboard: rows } } : {}) });
-  }
-  async join(key, chat) {
-    const role = await this.role(key);
-    if (!role) return null;
-    const s = await this.get(); s[role].chat = chat; await this.put(s);
-    return { role, parent: s.parent.name, family: s.family.name };
-  }
-  async chat(chat, m) {
-    const s = await this.get(), role = s.family.chat === chat ? "family" : s.parent.chat === chat ? "parent" : s.backup?.chat === chat ? "backup" : null;
-    if (!role) return "This chat is not linked. Open your Latch link again.";
-    if (m.data) {
-      const [t, id] = m.data.split(":");
-      if (t === "call") {
-        const p = s.pend; if (!p) return "Tell me again what you want to pay for.";
-        delete s.pend; await this.put(s);
-        if (p.done) return `Asked ${s.family.name}. Wait for a yes before you pay.`;
-        const r = await this.from("parent", { t: "ask", ...p, onCall: id === "1" });
-        return r.error || `Asked ${s.family.name}. Wait for a yes before you pay.`;
-      }
-      const r = await this.from(role, { t, id });
-      return r.error || (t === "yes" ? ((await this.get()).ask ? "Your yes is in. One more is needed." : "Opened.") : t === "no" ? "Kept locked." : t === "safe" ? "Alarm cleared. Still locked." : "Locked.");
-    }
-    if (role !== "parent") return m.text === "/lock" ? (await this.from(role, { t: "lock" })).error || "Locked." : `You decide for ${s.parent.name}. Requests show up here with Yes and No.`;
-    if (m.voice) {
-      if (s.family.chat) await tg(this.env, "copyMessage", { chat_id: s.family.chat, from_chat_id: chat, message_id: m.message_id });
-      s.pend = { what: "Voice note", amount: 0 };
-    } else {
-      const text = (m.text || "").slice(0, 140);
-      if (!text || text[0] === "/") return `Type or say what you want to pay for. ${s.family.name} will answer.`;
-      s.pend = { what: text, amount: Number(text.match(/\$\s?(\d+(\.\d+)?)/)?.[1] || 0) };
-      if (s.word) for (const w of words(text)) if (same(await hmac(s.salt, w), s.word)) { await this.put(s); await this.from("parent", { t: "ask", what: text }); s.pend.done = true; break; }
-    }
-    await this.put({ ...(await this.get()), pend: s.pend });
-    await tg(this.env, "sendMessage", { chat_id: chat, text: "Is someone on the phone telling you to pay this?", reply_markup: { inline_keyboard: [[{ text: "Yes", callback_data: "call:1" }, { text: "No", callback_data: "call:0" }]] } });
-  }
+  async tell({ to, msg, btn }) { await this.ring(to, msg, btn).catch(e => console.log("ring", e.message)); }
 }
 
-// Shared index: which card and chat belong to which family, plus sign-up limits.
+// Shared by the whole site: sign-up limits, cards made ahead, alert keys and the count of checks.
 export class Hub extends DurableObject {
   set(k, v) { return this.ctx.storage.put(k, v); }
   look(k) { return this.ctx.storage.get(k); }
@@ -457,16 +414,6 @@ export class Hub extends DurableObject {
       throw new Error("Unknown");
     } catch (e) { return { error: e.message + "." }; }
   }
-  async bot() {
-    if (!this.env.TG_TOKEN) return null;
-    const tag = (await hmac(this.env.TG_TOKEN, "tag")).slice(0, 12), old = await this.look("bot");
-    if (old?.tag === tag) return old.name;
-    const me = await tg(this.env, "getMe", {});
-    if (!me.ok) return null;
-    await tg(this.env, "setWebhook", { url: this.env.SITE + "/hook/telegram", secret_token: await hmac(this.env.TG_TOKEN, "hook"), allowed_updates: ["message", "callback_query"] });
-    await this.set("bot", { tag, name: me.result.username });
-    return me.result.username;
-  }
 }
 
 export default {
@@ -483,7 +430,7 @@ export default {
     if (p === "/api/push") return json({ key: (await hub.vapid()).pub });
     const kk = p.match(/^\/api\/key\/(start|new|in|get|save|drop)$/);
     if (kk && req.method === "POST") { const o = req.headers.get("origin"); if (o && o !== u.origin) return json({ error: "No" }, 400); return json(await env.HUB.get(env.HUB.idFromName("keys")).keys(kk[1], await req.json().catch(() => ({})), u.origin, req.headers.get("cf-connecting-ip") || "local")); }
-    if (p === "/api/status") return json({ card: env.VIBED_KEY ? (env.VIBED_KEY.startsWith("vbd_test_") ? "vibed-test" : "live-key-not-used") : "none", telegram: await hub.bot().catch(() => null), checks: (await hub.look("checks")) || 0, solana: { net: "devnet", ...(await env.HUB.get(env.HUB.idFromName("sol")).sol("info")) } });
+    if (p === "/api/status") return json({ card: env.VIBED_KEY ? (env.VIBED_KEY.startsWith("vbd_test_") ? "vibed-test" : "live-key-not-used") : "none", checks: (await hub.look("checks")) || 0, solana: { net: "devnet", ...(await env.HUB.get(env.HUB.idFromName("sol")).sol("info")) } });
     // Counts that a check happened. The message itself never leaves the phone.
     if (p === "/api/checked" && req.method === "POST") { await hub.tally(req.headers.get("cf-connecting-ip") || "local"); return json({ ok: true }); }
     if (p === "/check") return file(html.replace(/(<title>|og:title" content=")[^<"]*/g, "$1Is this a scam? Check a message.").replace(/((?:name="description"|og:description") content=")[^"]*/g, "$1Paste a message and see the warning signs. No sign-up. It stays on your phone."), "text/html");
@@ -500,24 +447,6 @@ export default {
     }
     const c = p.match(/^\/api\/c\/([0-9a-f]{10})$/);
     if (c && req.method === "POST") { const b = await req.json().catch(() => ({})); return json(await circle(c[1]).http(b.key, b.m)); }
-    if (p === "/hook/telegram" && req.method === "POST") {
-      if (!env.TG_TOKEN || !same(await hmac(env.TG_TOKEN, "hook"), req.headers.get("x-telegram-bot-api-secret-token"))) return json({ error: "No" }, 401);
-      const up = await req.json(), cb = up.callback_query, m = cb ? { data: cb.data } : up.message, chat = cb ? cb.message?.chat?.id : m?.chat?.id;
-      if (!chat) return json({ ok: true });
-      let out;
-      const st = m.text?.match(/^\/start ([0-9a-f]{10})_([0-9a-f]{32})$/);
-      if (st) {
-        const j = await circle(st[1]).join(st[2], chat);
-        if (j) await hub.set("chat:" + chat, st[1]);
-        out = !j ? "That link does not work." : j.role !== "parent" ? `Linked. When ${j.parent} wants to pay, you answer here.` : `Hello ${j.parent}. Type or say what you want to pay for. ${j.family} will answer.`;
-      } else {
-        const id = await hub.look("chat:" + chat);
-        out = id ? await circle(id).chat(chat, m) : `Set up a card first: ${env.SITE}/start`;
-      }
-      if (cb) await tg(env, "answerCallbackQuery", { callback_query_id: cb.id });
-      if (out) await tg(env, "sendMessage", { chat_id: chat, text: out });
-      return json({ ok: true });
-    }
     if (p === "/" || p === "/start" || p === "/try" || p === "/family" || /^\/c\/[0-9a-f]{10}$/.test(p)) return file(html, "text/html");
     return Response.redirect(u.origin + "/", 302);
   }

@@ -9,12 +9,12 @@
 - Once cooling off starts, nobody can end it early, and asking again does not reset it.
 - A second person can say yes or no. They cannot change rules.
 - An ask with no amount is treated as a big one.
-- The secret word is stored as a keyed hash. Telegram messages are checked for its secret.
+- The secret word is stored as a keyed hash.
 - The family's wallet key never leaves their phone. It signs one exact amount, or one ceiling for bills. Changing either breaks the signature.
 - Latch's own devnet key can pay fees, mint test dollars, and use the bill allowance. It cannot take anything else from a family wallet.
 - A message in the scam check stays on the phone until it is shared. In a shared link it sits after the `#`, so it does not reach the server. Warning the family does send it, and the last eight are kept with the card.
 - Fingerprint sign in checks a one-time challenge, the site, the fingerprint and the signature. The saved cards and wallet are locked on the phone with a key only that fingerprint makes, where the browser supports it. Otherwise only the card links are saved, readable by the server, which has them anyway.
-- A lost phone move needs two people: the second person starts it, the card holder agrees after a wait. The old phone is told and can stop it. It never works during an alarm. The old link, alerts and Telegram end when it is done.
+- A lost phone move needs two people: the second person starts it, the card holder agrees after a wait. The old phone is told and can stop it. It never works during an alarm. The old link and alerts end when it is done.
 - Alerts are encrypted to one phone and carry no key. The alarm is never sent to the card holder. Alerts only go to the known phone services.
 
 **Can still go wrong**
@@ -37,6 +37,5 @@
 - No keys in the files or the git history.
 
 **Not checked**
-- Telegram against the real service, until a token is added.
 - Alerts on real phones, and anything on an iPhone.
 - No outside review.

@@ -1,4 +1,4 @@
-// Runs the built Worker against stand-ins for Vibed and Telegram. Used only in tests.
+// Runs the built Worker against a stand-in for Vibed. Used only in tests.
 import { createServer } from "node:http";
 import { createECDH, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -7,10 +7,9 @@ import assert from "node:assert/strict";
 import { chain } from "./chain.mjs";
 import { newSeed, address, sign, order, ata } from "../src/solana.js";
 const sol = chain(), bills = {}; let stall = 0, held = 0;
-const pushed = [], calls = [], cards = {}, sent = []; let failFreeze = 0, broke = false, full = false, down = false, made = 0, shown = 0, keys = [], zeros = false;
+const pushed = [], calls = [], cards = {}; let failFreeze = 0, broke = false, full = false, down = false, made = 0, shown = 0, keys = [], zeros = false;
 createServer((q, r) => { let b = ""; q.on("data", d => b += d).on("end", () => {
   const j = b && !q.url.startsWith("/push/") ? JSON.parse(b) : {}, out = (o, c = 200) => { r.writeHead(c, { "content-type": "application/json" }); r.end(JSON.stringify(o)); };
-  if (q.url.startsWith("/bot")) { const m = q.url.split("/").pop(); sent.push([m, j]); return out(m === "getMe" ? { ok: true, result: { username: "latch_test_bot" } } : { ok: true }); }
   if (q.url.startsWith("/push/")) { pushed.push(q.url.slice(6)); r.writeHead(q.url.endsWith("gone") ? 410 : 201); return r.end(); }
   if (q.url === "/solana") { const a = sol.answer(j); return out(a || {}, a ? 200 : 503); }
   calls.push(q.method + " " + q.url); if (q.method === "POST") keys.push([q.url, q.headers["idempotency-key"]]);
@@ -27,7 +26,7 @@ createServer((q, r) => { let b = ""; q.on("data", d => b += d).on("end", () => {
   if (/transactions$/.test(q.url)) { if (j.amount_usd > c.balance_usd && !c.frozen) return out({ status: "declined", decline_reason: "insufficient funds" }); if (!c.frozen) c.balance_usd -= j.amount_usd; return out(c.frozen ? { status: "declined", decline_reason: "card frozen" } : { status: "approved" }); }
   out(c || {});
 }); }).listen(8799);
-const run = (port, ...more) => spawn("npx", ["wrangler", "dev", "--port", port, "--persist-to", mkdtempSync("/tmp/latch-"), "--var", "VIBED_KEY:vbd_test_x", "VIBED_URL:http://127.0.0.1:8799", "TG_TOKEN:t0k", "SOL_RPC:http://127.0.0.1:8799/solana", "TG_URL:http://127.0.0.1:8799", "PUSH_TEST:http://127.0.0.1:8799", "MOVE_WAIT:1500", "REFILL_WAIT:3000", "SLOW_AFTER:-1", ...more], { stdio: "pipe", detached: true });
+const run = (port, ...more) => spawn("npx", ["wrangler", "dev", "--port", port, "--persist-to", mkdtempSync("/tmp/latch-"), "--var", "VIBED_KEY:vbd_test_x", "VIBED_URL:http://127.0.0.1:8799", "SOL_RPC:http://127.0.0.1:8799/solana", "PUSH_TEST:http://127.0.0.1:8799", "MOVE_WAIT:1500", "REFILL_WAIT:3000", "SLOW_AFTER:-1", ...more], { stdio: "pipe", detached: true });
 const w = run("8798", "STOCK:0"); let w2;
 let logs = ""; w.stdout.on("data", d => logs += d); w.stderr.on("data", d => logs += d);
 const U = "http://127.0.0.1:8798", wait = ms => new Promise(r => setTimeout(r, ms));
@@ -94,12 +93,7 @@ try {
   { cards.c1.balance_usd = 0; await got(ada, { t: "addbill", what: "Light", amount: 7, day: Math.min(28, day) }); await until(() => mum.v.due.length, "bill due"); assert.ok((await got(mum, { t: "bill", id: mum.v.due[0].id })).error); const al = await got(ada, { t: "allow", pub }); assert.equal(al.total, 96); assert.ok((await got(ada, { t: "allowed", sig: await sign((await order(al.q)).bytes, seed) })).ok); await got(mum, { t: "bill", id: mum.v.due[0].id }); await until(() => mum.v.lock === "open", "bill opens"); assert.equal((await pay(7)).ok, true); await until(() => mum.v.lock === "locked" && !mum.v.due.length, "bill used"); ok("a regular bill opens once without a new yes, inside the ceiling the family signed"); }
   await got(ada, { t: "rules", rules: { day: 10 } }); await got(mum, { t: "ask", what: "Shoes", amount: 40 }); await until(() => ada.v.ask, "ask"); assert.match((await got(ada, { t: "yes", id: ada.v.ask.id })).error, /daily limit/); await got(ada, { t: "rules", rules: { day: 0 } }); await got(ada, { t: "no", id: ada.v.ask.id }); ok("the daily limit holds against a yes");
   assert.ok(keys.length > 8 && keys.every(k => k[1])); { const f = keys.filter(k => /freeze$/.test(k[0])).map(k => k[1]); assert.ok(f.length > 2); assert.equal(new Set(f).size, f.length); } ok("every POST to Vibed has a key, and no lock reuses one");
-  await fetch(U + "/api/status"); const sec = sent.find(x => x[0] === "setWebhook")[1].secret_token, tg = b => fetch(U + "/hook/telegram", { method: "POST", body: JSON.stringify(b), headers: { "x-telegram-bot-api-secret-token": sec } });
-  const say = (id, text) => tg({ message: { chat: { id }, text, message_id: 1 } }), tap = (id, data) => tg({ callback_query: { id: "1", data, message: { chat: { id } } } });
-  await say(1, `/start ${c.id}_${c.parent}`); await say(2, `/start ${c.id}_${adaKey}`); await until(() => ada.v.lock === "locked", "locked"); cards.c1.balance_usd = 12; await say(1, "Shoes $12"); await tap(1, "call:0");
-  const m = await until(() => sent.find(x => x[1].chat_id === 2 && x[1].reply_markup), "Telegram ask"); await tap(2, m[1].reply_markup.inline_keyboard[0][0].callback_data);
-  await until(() => mum.v.lock === "open", "Telegram yes"); ok("ask and answer work in Telegram");
-  await got(mum, { t: "lock" }); await until(() => mum.v.lock === "locked", "locked");
+  await until(() => mum.v.lock === "locked", "locked");
   await got(mum, { t: "ask", what: "Transfer", amount: 5, onCall: true }); await until(() => ada.v.ask, "ask"); assert.match((await got(ada, { t: "yes", id: ada.v.ask.id })).error, /Cooling off/); assert.ok(!JSON.stringify(mum.v).match(/cool/i)); await got(ada, { t: "no", id: ada.v.ask.id }); await until(() => ada.v.stops.length, "counted"); ok("someone on the phone: nobody can open it, and a no is counted as stopped");
   broke = true; const d = await (await fetch(U + "/api/new", { method: "POST", body: JSON.stringify({ parent: "Dad", family: "Ada" }) })).json(), dad = async m => (await fetch(`${U}/api/c/${d.id}`, { method: "POST", body: JSON.stringify({ key: d.parent, m }) })).json();
   await until(async () => (await dad()).v.card.ready, "refill", 25000); ok("when the test money runs out it starts again by itself");
