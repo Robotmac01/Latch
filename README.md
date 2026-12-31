@@ -102,7 +102,7 @@ Ada's phone --+    one lock per      +-- Telegram
 | Part | State |
 | --- | --- |
 | Lock, timer, secret word, signs, two phones | Live |
-| Vibed test card | Live. Frozen, loaded, opened and charged through the sandbox |
+| Vibed test card | Live. Frozen, loaded, opened and charged through the sandbox. A few are made ahead, so a new account has one at once |
 | Pay on yes | Live on devnet. On 30 December 2026: locked card declined, $14 approved, $200 declined, $14 paid, locked again. Latch joins devnet and Vibed's sandbox itself, because the sandbox has no chain of its own |
 | Fingerprint sign in, family warnings, lost phone move | Live. Tested in Chrome with a virtual fingerprint reader, not yet on a real phone |
 | Phone alerts, voice | Live. Encryption tested by decrypting it, delivery tested against a stand-in, voice with a stand-in for the phone's listener. iPhone needs Latch on the Home Screen first, and is not tested |
@@ -129,7 +129,7 @@ Keys go in `.dev.vars`. See `.env.example`. Latch makes its own devnet key on fi
 
 ## Tests
 
-43 on the lock rules. 9 on the Solana code, run on a real Solana runtime in memory. 4 on fingerprint sign in and alerts. 32 end to end on the built Worker, including a failed freeze, a card that does not load, Solana being down, and the secret word used while money is moving.
+43 on the lock rules. 9 on the Solana code, run on a real Solana runtime in memory. 4 on fingerprint sign in and alerts. 34 end to end on the built Worker, including a failed freeze, a card that does not load, Solana being down, and the secret word used while money is moving.
 
 ## Credits
 

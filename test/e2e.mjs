@@ -27,7 +27,8 @@ createServer((q, r) => { let b = ""; q.on("data", d => b += d).on("end", () => {
   if (/transactions$/.test(q.url)) { if (j.amount_usd > c.balance_usd && !c.frozen) return out({ status: "declined", decline_reason: "insufficient funds" }); if (!c.frozen) c.balance_usd -= j.amount_usd; return out(c.frozen ? { status: "declined", decline_reason: "card frozen" } : { status: "approved" }); }
   out(c || {});
 }); }).listen(8799);
-const w = spawn("npx", ["wrangler", "dev", "--port", "8798", "--persist-to", mkdtempSync("/tmp/latch-"), "--var", "VIBED_KEY:vbd_test_x", "VIBED_URL:http://127.0.0.1:8799", "TG_TOKEN:t0k", "SOL_RPC:http://127.0.0.1:8799/solana", "TG_URL:http://127.0.0.1:8799", "PUSH_TEST:http://127.0.0.1:8799", "MOVE_WAIT:1500", "REFILL_WAIT:3000", "SLOW_AFTER:-1"], { stdio: "pipe", detached: true });
+const run = (port, ...more) => spawn("npx", ["wrangler", "dev", "--port", port, "--persist-to", mkdtempSync("/tmp/latch-"), "--var", "VIBED_KEY:vbd_test_x", "VIBED_URL:http://127.0.0.1:8799", "TG_TOKEN:t0k", "SOL_RPC:http://127.0.0.1:8799/solana", "TG_URL:http://127.0.0.1:8799", "PUSH_TEST:http://127.0.0.1:8799", "MOVE_WAIT:1500", "REFILL_WAIT:3000", "SLOW_AFTER:-1", ...more], { stdio: "pipe", detached: true });
+const w = run("8798", "STOCK:0"); let w2;
 let logs = ""; w.stdout.on("data", d => logs += d); w.stderr.on("data", d => logs += d);
 const U = "http://127.0.0.1:8798", wait = ms => new Promise(r => setTimeout(r, ms));
 const until = async (f, what, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(60)) { const x = await f(); if (x) return x; } throw new Error("Timed out: " + what); };
@@ -110,6 +111,16 @@ try {
   await wait(3200); down = true; const u = await (await fetch(U + "/api/new", { method: "POST", body: JSON.stringify({ parent: "Uncle", family: "Ada" }) })).json(), uncle = () => fetch(`${U}/api/c/${u.id}`, { method: "POST", body: JSON.stringify({ key: u.parent }) }).then(r => r.json());
   await wait(4000); down = false; await until(async () => (await uncle()).v.card.ready, "woken", 25000); ok("a card in its long wait is made as soon as someone opens it");
   if (process.argv[2] === "--time") { await until(() => ada.v.lock === "locked", "x"); await until(() => mum.v.lock === "locked", "timer", 70000); ok("locks by itself after 1 minute"); }
+  // Cards made ahead, on a server of its own.
+  process.kill(-w.pid); await wait(1500); w2 = run("8797", "STOCK:2"); const V = "http://127.0.0.1:8797", post = (p, b) => fetch(V + p, { method: "POST", body: JSON.stringify(b) }).then(r => r.json());
+  w2.stdout.on("data", d => logs += d); await until(() => fetch(V).then(r => r.ok).catch(() => 0), "second server", 60000);
+  const fresh = async () => { const x = await post("/api/new", { parent: "Mum", family: "Ada", mins: 1 }); return [x, (await post("/api/c/" + x.id, { key: x.parent })).v]; };
+  await fresh(); await wait(4000); const [n1, v1] = await fresh(), [n2, v2] = await fresh();
+  assert.ok(v1.card.ready && v1.lock === "locked" && v2.card.ready && v2.lock === "locked"); assert.notEqual(v1.card.last4, v2.card.last4);
+  const say2 = (x, key, m) => post("/api/c/" + x.id, { key, m }); assert.equal((await say2(n1, n1.parent, { t: "pay", amount: 5 })).r.ok, false); ok("a new account has a locked card at once, and no two share one");
+  await say2(n1, n1.parent, { t: "ask", what: "Bread", amount: 5 }); const a1 = (await say2(n1, n1.family)).v.ask; await say2(n1, n1.family, { t: "yes", id: a1.id });
+  await until(async () => (await say2(n1, n1.parent)).v.lock === "open", "open"); assert.equal((await say2(n1, n1.parent, { t: "pay", amount: 5 })).r.ok, true); await until(async () => (await say2(n1, n1.parent)).v.lock === "locked", "locked again");
+  await wait(4000); for (const k in cards) delete cards[k]; const [n3] = await fresh(); await until(async () => { const y = (await say2(n3, n3.parent)).v; return y.card.ready && y.lock === "locked" && Object.keys(cards).some(k => cards[k].last4 === y.card.last4); }, "replaced", 25000); ok("a waiting card that was lost is replaced before it is needed");
   console.log("all good");
 } catch (e) { console.error(e, logs.slice(-1500)); process.exitCode = 1; }
-finally { try { process.kill(-w.pid); } catch {} process.exit(); }
+finally { for (const x of [w, w2]) try { process.kill(-x.pid); } catch {} process.exit(); }

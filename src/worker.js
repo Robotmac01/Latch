@@ -30,10 +30,16 @@ export class Circle extends DurableObject {
     const s = fresh(o), v = vibed(this.env);
     s.parent.key = rnd(16); s.family.key = rnd(16); s.salt = rnd(8);
     s.word = o.word ? await hmac(s.salt, words(o.word)[0] || "") : null;
-    if (v?.test) { s.card = { step: "issue" }; s.lock = "locking"; }
+    // A card made earlier is waiting, already locked. Without one, make it now.
+    const k = v?.test && await this.ready();
+    if (k) s.card = k; else if (v?.test) { s.card = { step: "issue" }; s.lock = "locking"; }
     await this.put(s);
     if (s.card) await this.ctx.storage.setAlarm(Date.now());
     return { id: s.id, parent: s.parent.key, family: s.family.key };
+  }
+  async ready(gen = 0) {
+    const k = await this.env.HUB.get(this.env.HUB.idFromName("hub")).take().catch(() => null);
+    return k && { ...k, step: "ready", gen, check: true };
   }
   async role(key) {
     const s = await this.get();
@@ -210,7 +216,7 @@ export class Circle extends DurableObject {
   // A test card disappears when the sandbox starts again. Make another. It stays locked meanwhile.
   async renew() {
     const s = await this.get();
-    s.card = { step: "issue", gen: (s.card.gen || 0) + 1 }; s.lock = "locking"; s.until = 0; s.now = null;
+    const gen = (s.card.gen || 0) + 1; s.card = await this.ready(gen) || { step: "issue", gen }; s.lock = "locking"; s.until = 0; s.now = null;
     await this.put(s); this.show(); await this.ctx.storage.setAlarm(Date.now());
   }
   // Fail closed: while a lock is not confirmed, keep asking for it.
@@ -231,6 +237,11 @@ export class Circle extends DurableObject {
     let s = await this.get();
     if (!s) return;
     if (s.card && s.card.step !== "ready") { await this.make(); s = await this.get(); }
+    // A card that was waiting may have gone in a restart. Look once, before anyone needs it.
+    if (s.card?.check) {
+      const id = s.card.id, gone = await vibed(this.env).get(id).then(() => false, e => e.status === 404);
+      s = await this.get(); if (s.card.id === id) { if (gone) return this.renew(); delete s.card.check; await this.put(s); }
+    }
     if (s.lock === "locking" && (!s.card || s.card.step === "ready")) return this.card("freeze").then(() => this.plan());
     if (s.lock === "locking") return this.plan();
     await this.run({ t: "tick" });
@@ -381,6 +392,31 @@ export class Hub extends DurableObject {
     if (Date.now() - ((await this.look("refill")) || 0) < (Number(this.env.REFILL_WAIT) || 120e3)) return;
     await this.set("refill", Date.now());
     await vibed(this.env).reset().catch(e => console.log("refill", e.message));
+    await this.set("stock", []); await this.stock();
+  }
+  // A few test cards made ahead: loaded and locked, so a new account has one at once.
+  async take() {
+    const l = (await this.look("stock")) || [], k = l.shift();
+    if (k) await this.set("stock", l);
+    await this.stock(); return k;
+  }
+  want() { return vibed(this.env)?.test ? Number(this.env.STOCK ?? 5) : 0; }
+  async stock(ms = 50) { if (((await this.look("stock")) || []).length < this.want()) await this.ctx.storage.setAlarm(Date.now() + ms); }
+  async alarm() {
+    const v = vibed(this.env), n = ((await this.look("stock")) || []).length, era = await this.look("refill"), ref = "stock-" + rnd(5);
+    if (n >= this.want()) return;
+    try {
+      const r = await v.issue(ref, "Latch"), id = (r.card || r).id;
+      await v.topup(id, 5, ref); await v.activate(id).catch(() => {});
+      const g = await v.get(id), d = g.card || g; if (d.activation_pending) throw new Error("Switching on");
+      await v.freeze(id);
+      if (era === await this.look("refill")) await this.set("stock", [...((await this.look("stock")) || []), { id, last4: d.last4, balance: d.balance_usd }]);
+      this.bad = 0; await this.stock();
+    } catch (e) {
+      console.log("stock", e.message);
+      if (!n && (e.status === 402 || /open cards|or reset/i.test(e.message))) await this.refill();
+      await this.stock(Math.min(600e3, 5e3 * 2 ** (this.bad = (this.bad || 0) + 1)));
+    }
   }
   // Everything that touches Solana runs here, one place for the whole site.
   async sol(op, ...a) {
