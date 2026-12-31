@@ -53,7 +53,7 @@ export class Circle extends DurableObject {
       const role = await this.role(m.key);
       if (!role && await this.waiting(m.key)) { ws.send(JSON.stringify(this.soon())); return ws.close(4000, "wait"); }
       if (!role) { ws.send(JSON.stringify({ gone: true })); return ws.close(4001, "no"); }
-      ws.serializeAttachment({ role });
+      ws.serializeAttachment({ role }); await this.wake();
       return ws.send(JSON.stringify({ v: view(await this.get(), role), now: Date.now() }));
     }
     const role = ws.deserializeAttachment()?.role;
@@ -71,7 +71,7 @@ export class Circle extends DurableObject {
   async http(key, m) {
     const role = await this.role(key);
     if (!role) return await this.waiting(key) ? this.soon() : { gone: true };
-    const r = m ? await this.said(role, m) : undefined;
+    const r = m ? await this.said(role, m) : undefined; await this.wake();
     return { r, v: view(await this.get(), role), now: Date.now() };
   }
   webSocketClose(ws) { try { ws.close(); } catch {} }
@@ -216,9 +216,16 @@ export class Circle extends DurableObject {
   // Fail closed: while a lock is not confirmed, keep asking for it.
   async plan() {
     const s = await this.get(), now = Date.now();
-    const slow = s.card && s.card.step !== "ready" && (s.card.tries || 0) > 40;
+    const slow = s.card && s.card.step !== "ready" && (s.card.tries || 0) > (Number(this.env.SLOW_AFTER) || 40);
     const at = s.lock === "locking" ? now + (slow ? 600e3 : 5000) : next(s, now);
     if (at) await this.ctx.storage.setAlarm(Math.max(at, now + 50));
+  }
+  // Someone is looking at a card that is not made yet. Do not leave it in the long wait.
+  async wake() {
+    const s = await this.get(), now = Date.now();
+    if (!s?.card || s.card.step === "ready" || now - (this.woke || 0) < 10e3) return;
+    this.woke = now;
+    if (!((await this.ctx.storage.getAlarm()) < now + 6000)) await this.ctx.storage.setAlarm(now);
   }
   async alarm() {
     let s = await this.get();
