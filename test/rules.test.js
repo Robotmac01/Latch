@@ -38,13 +38,12 @@ test("the secret word holds the card and no yes can open it", () => {
   assert.ok(s.held); assert.ok(act(s, { t: "yes", id: "q" }, T).error);
 });
 test("the secret word locks an open card", () => assert.equal(run(opened(), [{ t: "ask", id: "z", what: "kettle", quiet: true }]).lock, "locking"));
-test("her screen never shows the alarm, the signs or the code", () => {
-  const s = run(base(), [{ t: "ask", id: "q", what: "kettle now urgent", quiet: true, onCall: true }], [{ t: "code", code: "123456" }]);
+test("her screen never shows the alarm or the signs", () => {
+  const s = run(base(), [{ t: "ask", id: "q", what: "kettle now urgent", quiet: true, onCall: true }]);
   const v = JSON.stringify(view(s, "parent"));
-  for (const x of ["held", "secret", "Rushing", "123456", "phone is telling"]) assert.ok(!v.includes(x), x);
-  assert.ok(JSON.stringify(view(s, "family")).includes("123456"));
+  for (const x of ["held", "secret", "Rushing", "phone is telling"]) assert.ok(!v.includes(x), x);
+  assert.ok(JSON.stringify(view(s, "family")).includes("Rushing"));
 });
-test("codes disappear after 5 minutes", () => assert.equal(run(base(), [{ t: "code", code: "1" }], [{ t: "tick" }, T + 301e3]).code, null));
 test("20 asks an hour, but the secret word always works", () => {
   let s = base(); for (let i = 0; i < 20; i++) s = run(s, [{ t: "ask", id: "q" + i, what: "a" }]);
   assert.ok(act(s, { t: "ask", id: "n", what: "a" }, T).error);

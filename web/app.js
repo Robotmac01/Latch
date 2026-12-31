@@ -121,7 +121,7 @@ function pane(el, id, role, key, test, on = {}) {
     const open = v.lock === "open", kin = role !== "parent", fam = role === "family", t = say(kin ? "en" : lang, v.family);
     if (was && was !== v.lock && (open || was === "open")) clunk(open);
     was = v.lock; if (!open && (nums || link)) { cover(); back = false; }
-    const s = JSON.stringify([v.lock, v.ask, v.held, v.code, v.card, v.mins, v.due, v.step, v.open, v.pay, v.owner, v.warns, v.move && [v.move.ready, v.move.ready > Date.now() + skew], saw, asking, lang, big, v.ask?.cool > Date.now() + skew, back, !!nums, !!link]);
+    const s = JSON.stringify([v.lock, v.ask, v.held, v.card, v.mins, v.due, v.step, v.open, v.pay, v.owner, v.warns, v.move && [v.move.ready, v.move.ready > Date.now() + skew], saw, asking, lang, big, v.ask?.cool > Date.now() + skew, back, !!nums, !!link]);
     // The wallet is made the first time there is something to pay.
     if (kin && v.pay && !made && adds()) { made = true; me.then(pub => v.wallet?.pub === pub || send({ t: "wallet", pub })); }
     if (s === sig) return void ($(".log", el).innerHTML = logs());
@@ -159,7 +159,6 @@ function pane(el, id, role, key, test, on = {}) {
   const steps = () => { const i = ["solana", "card", "open"].indexOf(v.step); return `<ol class="steps">${(v.step ? ["Paying from the wallet on Solana", "Loading the card", "Opening it"] : ["Opening it"]).map((t, n) => `<li class="${!v.step || n === i ? "now" : n < i ? "done" : ""}">${t}</li>`).join("")}</ol>`; };
   const other = by => by === "family" ? v.family : v.backup;
   const family = (open, fam) => (v.held ? `<div class="held"><p class="big">${esc(v.parent)} used the secret word.</p><p>The card is held. ${esc(v.parent)}'s screen looks normal. Call from another phone.</p>${fam ? `<button class="btn safe">${esc(v.parent)} is safe</button>` : ""}</div>` : "")
-    + (v.code ? `<div class="field"><label>Payment code</label><div class="codes">${[...v.code].map(c => `<i>${esc(c)}</i>`).join("")}</div></div>` : "")
     + (v.lock === "opening" ? steps() : v.ask && !v.held ? `<p class="big">${esc(v.parent)} wants to pay${v.ask.amount ? " $" + v.ask.amount : ""}: ${esc(v.ask.what)}</p>${v.ask.signs.length ? `<ul class="signs">${v.ask.signs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}${v.ask.yes.length ? `<p class="note good">${esc(v.ask.yes.map(other).join(" and "))} said yes.${v.ask.two ? " One more is needed." : ""}</p>` : v.ask.two ? `<p class="note">This one needs two people${v.backup ? `, you and ${esc(fam ? v.backup : v.family)}` : ""}.</p>` : ""}${cooling() ? `<div class="wait"><b class="cooling"></b><p>Nobody can open the card yet. Call ${esc(v.parent)} now.</p></div>` : v.ask.yes.includes(role) ? "" : `${fund()}<div class="yes"></div>`}<button class="btn dark no">No, keep it locked</button>` : "")
     + (open ? `<button class="btn lock">Lock it now</button>` : !v.ask && !v.held && v.lock !== "opening" ? `<p class="big">Nothing to answer.</p>` : "")
     + (!fam ? "" : `<div class="field"><label>A yes lasts</label><div class="seg">${[1, 5, 10, 30].map(m => `<button data-m="${m}" class="${m === v.mins ? "on" : ""}">${m} min</button>`).join("")}</div></div>`)

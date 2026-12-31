@@ -1,6 +1,6 @@
 // The lock. Pure functions, no network, so every rule can be tested.
 export const MINS = [1, 5, 10, 30];
-const ASK_LIFE = 30 * 60e3, CODE_LIFE = 5 * 60e3, STUCK = 150e3, HOUR = 3600e3;
+const ASK_LIFE = 30 * 60e3, STUCK = 150e3, HOUR = 3600e3;
 
 const SIGNS = [
   [/\b(gift ?cards?|itunes|steam|razer|google play)\b/i, "Asks for gift cards"],
@@ -42,7 +42,7 @@ const LIMIT = { two: 10000, cool: 60, wait: 60, day: 10000, month: 100000, from:
 
 export const fresh = o => up({
   id: o.id, owner: full(o.owner), parent: { name: o.parent }, family: { name: o.family }, mins: MINS.includes(o.mins) ? o.mins : 10, tz: zone(o.tz),
-  rules: clean(RULES, o.rules) || RULES, lock: "locked", until: 0, held: false, ask: null, code: null, card: null, log: [], asks: []
+  rules: clean(RULES, o.rules) || RULES, lock: "locked", until: 0, held: false, ask: null, card: null, log: [], asks: []
 });
 // Cards made before a feature existed get its default.
 export const up = s => s && { ...s, tz: s.tz || "UTC", rules: { ...RULES, ...s.rules }, backup: s.backup || null, bills: s.bills || [], pays: s.pays || [], stops: s.stops || [], cool: s.cool || 0, wal: s.wal || {}, warns: s.warns || [], move: s.move || null };
@@ -209,10 +209,6 @@ export function act(prev, a, now) {
       if (a.ok && s.lock === "open") { shut(); s.now = null; }
       break;
     }
-    case "code":
-      s.code = { v: String(a.code).slice(0, 12), at: now };
-      log("A payment code arrived.", "family");
-      tell("family", `Payment code for ${P}'s card: ${s.code.v}\nOnly pass it on if you said yes to this payment.`); break;
     case "mins":
       if (!MINS.includes(a.mins)) return no("Pick a time.");
       s.mins = a.mins; break;
@@ -272,7 +268,6 @@ export function act(prev, a, now) {
       if (s.lock === "open" && now >= s.until) { log("Time is up. Locked."); shut(); s.now = null; tell("parent", "Time is up. The card is locked."); }
       if (s.lock === "opening" && now - s.at >= STUCK) { log("The card did not open in time. Locked."); s.step = ""; s.now = null; shut(); }
       if (s.ask && !s.held && now - s.ask.at > ASK_LIFE) s.ask = null;
-      if (s.code && now - s.code.at > CODE_LIFE) s.code = null;
       if (s.cool && now >= s.cool) { s.cool = 0; if (s.ask && !s.held) { tell("family", `Cooling off is over.\n\n${wants()}`, "yesno"); if (s.ask.sent) tell("backup", `Cooling off is over.\n\n${wants()}`, "yesno"); } }
       if (s.ask && !s.held && !s.ask.sent && s.backup && R.wait && now - s.ask.at >= R.wait * 60e3) {
         s.ask.sent = true; log(`${F} has not answered. Sent to ${B}.`); tell("backup", `${F} has not answered.\n\n${wants()}`, s.cool > now ? null : "yesno");
@@ -291,7 +286,6 @@ export function next(s, now) {
   const t = [];
   if (s.lock === "open") t.push(s.until);
   if (s.lock === "opening") t.push((s.at || now) + STUCK);
-  if (s.code) t.push(s.code.at + CODE_LIFE);
   if (s.ask && !s.held) t.push(s.ask.at + ASK_LIFE + 1);
   if (s.ask && !s.held && !s.ask.sent && s.backup && s.rules.wait) t.push(s.ask.at + s.rules.wait * 60e3);
   if (s.cool) t.push(s.cool);
@@ -306,7 +300,7 @@ export const may = {
   family: ["quote", "wallet", "allow", "allowed", "yes", "no", "safe", "lock", "mins", "rules", "addbill", "dropbill", "owner", "backup", "dropbackup", "warn", "movestop"]
 };
 
-// What each person sees. The parent's view never shows the alarm, the signs, the cooling off or the code.
+// What each person sees. The parent's view never shows the alarm, the signs, or the cooling off.
 export function view(state, role, now = Date.now()) {
   const s = up(state), kin = role !== "parent", fam = role === "family", a = s.ask;
   const two = needsTwo(s, now), mine = a && (fam || (role === "backup" && (two || a.sent || s.held)));
@@ -314,7 +308,7 @@ export function view(state, role, now = Date.now()) {
     role, owner: s.owner || s.parent.name, parent: s.parent.name, family: s.family.name, backup: s.backup?.name, mins: s.mins, lock: s.lock, until: s.until,
     ask: !a ? null : !kin ? { what: a.what, amount: a.amount, at: a.at } : mine ? { id: a.id, what: a.what, amount: a.amount, at: a.at, signs: a.signs, two, yes: a.yes || [], cool: s.cool > now ? s.cool : 0 } : null,
     open: s.lock === "open" && s.now ? s.now.amount : undefined, step: kin ? s.step : undefined, pay: kin && !!s.card && s.rules.pay, wallet: kin ? s.wal[role] : undefined,
-    held: kin ? s.held : undefined, code: fam && s.code ? s.code.v : undefined,
+    held: kin ? s.held : undefined,
     card: s.card && { last4: s.card.last4, ready: s.card.step === "ready", balance: s.card.balance },
     warns: s.warns.filter(w => now - w.at < 7 * 24 * HOUR).slice(0, 3), move: s.move ? { ready: s.move.ready } : undefined,
     due: role === "parent" ? due(s, now).map(({ id, what, amount }) => ({ id, what, amount })) : undefined,

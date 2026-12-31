@@ -1,13 +1,13 @@
 // Runs the built Worker against stand-ins for Vibed and Telegram. Used only in tests.
 import { createServer } from "node:http";
-import { createHmac, createECDH, randomBytes } from "node:crypto";
+import { createECDH, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import assert from "node:assert/strict";
 import { chain } from "./chain.mjs";
 import { newSeed, address, sign, order, ata } from "../src/solana.js";
 const sol = chain(), bills = {}; let stall = 0, held = 0;
-const pushed = [], calls = [], cards = {}, sent = []; let failFreeze = 0, broke = false, made = 0, shown = 0, keys = [], codes = [], zeros = false;
+const pushed = [], calls = [], cards = {}, sent = []; let failFreeze = 0, broke = false, made = 0, shown = 0, keys = [], zeros = false;
 createServer((q, r) => { let b = ""; q.on("data", d => b += d).on("end", () => {
   const j = b && !q.url.startsWith("/push/") ? JSON.parse(b) : {}, out = (o, c = 200) => { r.writeHead(c, { "content-type": "application/json" }); r.end(JSON.stringify(o)); };
   if (q.url.startsWith("/bot")) { const m = q.url.split("/").pop(); sent.push([m, j]); return out(m === "getMe" ? { ok: true, result: { username: "latch_test_bot" } } : { ok: true }); }
@@ -21,14 +21,13 @@ createServer((q, r) => { let b = ""; q.on("data", d => b += d).on("end", () => {
   if (/\?reveal=true$/.test(q.url)) { shown++; const k = cards[q.url.split("/")[2].split("?")[0]]; return out(k ? { card: { ...k, number: (zeros ? "000000000000" : "400000123456") + k.last4, cvv: "123", expiry: "11/29" } } : { error: "no" }, k ? 200 : 404); }
   const [, , id, op] = q.url.split("/"), c = cards[q.url.includes("sandbox") ? q.url.split("/")[3] : id];
   if (!c) return out({ error: { message: "No such card" } }, 404);
-  if (/codes$/.test(q.url)) return out({ codes, wallet_code_status: "none" });
   if (/topup$/.test(q.url)) { c.balance_usd += j.amount; return out({ status: "processing" }); }
   if (/unfreeze$/.test(q.url)) { c.frozen = false; return out({ status: "active" }); }
   if (/freeze$/.test(q.url)) { if (failFreeze-- > 0) return out({ error: "busy" }, 503); c.frozen = true; return out({ status: "frozen" }); }
   if (/transactions$/.test(q.url)) { if (j.amount_usd > c.balance_usd && !c.frozen) return out({ status: "declined", decline_reason: "insufficient funds" }); if (!c.frozen) c.balance_usd -= j.amount_usd; return out(c.frozen ? { status: "declined", decline_reason: "card frozen" } : { status: "approved" }); }
   out(c || {});
 }); }).listen(8799);
-const w = spawn("npx", ["wrangler", "dev", "--port", "8798", "--persist-to", mkdtempSync("/tmp/latch-"), "--var", "VIBED_KEY:vbd_test_x", "VIBED_URL:http://127.0.0.1:8799", "VIBED_WEBHOOK_SECRET:s3", "TG_TOKEN:t0k", "SOL_RPC:http://127.0.0.1:8799/solana", "TG_URL:http://127.0.0.1:8799", "PUSH_TEST:http://127.0.0.1:8799", "MOVE_WAIT:1500"], { stdio: "pipe", detached: true });
+const w = spawn("npx", ["wrangler", "dev", "--port", "8798", "--persist-to", mkdtempSync("/tmp/latch-"), "--var", "VIBED_KEY:vbd_test_x", "VIBED_URL:http://127.0.0.1:8799", "TG_TOKEN:t0k", "SOL_RPC:http://127.0.0.1:8799/solana", "TG_URL:http://127.0.0.1:8799", "PUSH_TEST:http://127.0.0.1:8799", "MOVE_WAIT:1500"], { stdio: "pipe", detached: true });
 let logs = ""; w.stdout.on("data", d => logs += d); w.stderr.on("data", d => logs += d);
 const U = "http://127.0.0.1:8798", wait = ms => new Promise(r => setTimeout(r, ms));
 const until = async (f, what, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(60)) { const x = await f(); if (x) return x; } throw new Error("Timed out: " + what); };
@@ -53,8 +52,6 @@ try {
   mum.send({ t: "ask", what: "Money for the kettle" }); await until(() => ada.v.held, "alarm");
   assert.ok(!JSON.stringify(mum.v).match(/held|secret/)); ada.send({ t: "yes", id: ada.v.ask.id }); await until(() => ada.r.some(r => r.t === "yes" && r.error), "held"); ok("secret word: alarm for family, normal screen for her, no yes possible");
   ada.send({ t: "safe" }); await until(() => !ada.v.held, "safe");
-  const ev = JSON.stringify({ type: "card.otp", data: { card_id: "c1", code: "419027" } }), hook = sig => fetch(U + "/hook/vibed", { method: "POST", body: ev, headers: { "x-vibed-signature": sig } });
-  assert.equal((await hook("00")).status, 401); await hook(createHmac("sha256", "s3").update(ev).digest("hex")); await until(() => ada.v.code === "419027", "code"); assert.ok(!JSON.stringify(mum.v).includes("419027")); ok("signed codes reach family only, forged ones are refused");
   const got = async (who, m) => { const n = who.r.length; who.send(m); return until(() => who.r.slice(n).find(r => r.t === m.t), m.t); };
   assert.ok((await got(mum, { t: "rules", rules: { two: 0 } })).error); const { key } = await got(ada, { t: "backup", name: "Tobi" }); const tobi = join(key); await until(() => tobi.v?.role === "backup", "second person");
   assert.ok((await got(tobi, { t: "rules", rules: { two: 0 } })).error); ok("a second person can join, and only family sets the rules");
@@ -84,9 +81,6 @@ try {
   { const own = await got(mum, { t: "see" }); assert.equal(own.number, "4000001234564241"); assert.equal(own.cvv, "123"); assert.ok((await got(ada, { t: "see" })).error); assert.ok((await http(adaKey, { t: "see" })).r.error);
     zeros = true; const t1 = await got(mum, { t: "see" }), t2 = await got(mum, { t: "see" }); zeros = false; assert.ok(t1.test); assert.match(t1.number, /^4\d{11}4241$/); assert.equal(t1.number, t2.number);
     await got(mum, { t: "see" }); await wait(200); const all = JSON.stringify([ada.v, mum.v, ada.r]) + logs; assert.ok(!all.includes("4000001234564241") && !/"cvv":"123"/.test(all)); assert.equal(ada.v.log.filter(l => /looked at the card number/.test(l.text)).length, 1); assert.ok(!mum.v.log.some(l => /looked/.test(l.text))); ok("while it is open, only the holder can see the number and CVV"); }
-  { const iso = d => new Date(Date.now() + d).toISOString(); codes = [{ code: "111111", kind: "payment_3ds", received_at: iso(-600e3) }, { code: "222222", kind: "wallet", received_at: iso(0) }]; const n0 = ada.v.log.filter(l => /payment code/i.test(l.text)).length; await wait(7500); assert.ok(!["111111", "222222"].includes(ada.v.code));
-    codes.push({ code: "482913", kind: "payment_3ds", received_at: iso(0) }); await until(() => ada.v.code === "482913", "asked for code"); await wait(7000); assert.equal(ada.v.log.filter(l => /payment code/i.test(l.text)).length, n0 + 1); assert.ok(!/482913|222222|111111/.test(JSON.stringify(mum.v))); codes = [];
-    ok("Latch asks Vibed for the payment code: this yes only, never a wallet code, never on the holder's screen"); }
   assert.equal((await pay(200)).ok, false); assert.equal((await pay(14)).ok, true); await until(() => mum.v.lock === "locked" && ada.v.lock === "locked", "relock"); assert.equal(cards.c1.balance_usd, 0); { const n = shown; assert.ok((await got(mum, { t: "see" })).error); assert.equal(shown, n); } ok("a shop that tries $200 is declined, the $14 goes through");
   stall = 1; await got(mum, { t: "ask", what: "Soap", amount: 6 }); await until(() => ada.v.ask, "ask"); await sayYes(ada); await until(() => ada.v.log.some(l => /went back/.test(l.text)), "refund"); assert.ok(cards.c1.frozen); assert.equal(ada.v.lock, "locked"); assert.equal(await wallet(), 190.56); stall = 0; ok("if the card does not load, the money goes back and the card stays locked");
   sol.down.on = true; assert.ok((await sayYes(ada)).error || ada.v.lock !== "open"); assert.ok(cards.c1.frozen); sol.down.on = false; ok("if Solana is down, the card stays locked");

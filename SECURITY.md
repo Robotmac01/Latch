@@ -3,13 +3,13 @@
 **Holds**
 - The parent's link can ask and lock. It can never open the card.
 - The card opens only after Vibed confirms. If a lock is not confirmed, Latch keeps asking and does not show it as locked.
-- The parent's screen never receives the alarm, the warning signs or a payment code.
+- The parent's screen never receives the alarm or the warning signs.
 - The card number, expiry and CVV go only to the card holder's screen, only while a yes is open, and hide after 30 seconds or when the card locks. Latch never stores or logs them. The family sees that they were looked at, not what they are.
 - Links carry 128 bit keys after the `#`, so they are not sent in web requests.
 - Once cooling off starts, nobody can end it early, and asking again does not reset it.
 - A second person can say yes or no. They cannot change rules.
 - An ask with no amount is treated as a big one.
-- The secret word is stored as a keyed hash. Webhooks are signature checked.
+- The secret word is stored as a keyed hash. Telegram messages are checked for its secret.
 - The family's wallet key never leaves their phone. It signs one exact amount, or one ceiling for bills. Changing either breaks the signature.
 - Latch's own devnet key can pay fees, mint test dollars, and use the bill allowance. It cannot take anything else from a family wallet.
 - A message in the scam check stays on the phone until it is shared. In a shared link it sits after the `#`, so it does not reach the server. Warning the family does send it, and the last eight are kept with the card.
@@ -32,11 +32,11 @@
 - The names and requests are stored in plain text on Cloudflare.
 
 **Checked**
-- Tests for abuse: a wrong key, her saying yes, a changed amount after signing, someone else's signature, a forged webhook, a failed freeze, Solana down, the secret word while money moves.
+- Tests for abuse: a wrong key, her saying yes, a changed amount after signing, someone else's signature, a failed freeze, Solana down, the secret word while money moves.
 - The judge steps in the README, on the live site, 30 December 2026.
 - No keys in the files or the git history.
 
 **Not checked**
-- Telegram and Vibed webhooks against the real services, until keys are added.
+- Telegram against the real service, until a token is added.
 - Alerts on real phones, and anything on an iPhone.
 - No outside review.

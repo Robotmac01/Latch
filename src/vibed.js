@@ -20,8 +20,6 @@ export function vibed(env) {
     get: id => call("GET", `/cards/${id}`),
     // Number, expiry and CVV, or a single-use page. Never stored, never logged.
     reveal: id => call("GET", `/cards/${id}?reveal=true`).then(r => r.card || r),
-    // Codes a shop asks for, from the last 30 minutes.
-    codes: id => call("GET", `/cards/${id}/codes`).then(r => r.codes || []),
     freeze: id => call("POST", `/cards/${id}/freeze`),
     unfreeze: id => call("POST", `/cards/${id}/unfreeze`),
     buy: (id, amount_usd, merchant) => call("POST", `/sandbox/cards/${id}/transactions`, { amount_usd, merchant, outcome: "approved" }),
