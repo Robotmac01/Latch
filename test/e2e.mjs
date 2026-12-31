@@ -7,15 +7,15 @@ import assert from "node:assert/strict";
 import { chain } from "./chain.mjs";
 import { newSeed, address, sign, order, ata } from "../src/solana.js";
 const sol = chain(), bills = {}; let stall = 0, held = 0;
-const pushed = [], calls = [], cards = {}, sent = []; let failFreeze = 0, broke = false, made = 0, shown = 0, keys = [], zeros = false;
+const pushed = [], calls = [], cards = {}, sent = []; let failFreeze = 0, broke = false, full = false, made = 0, shown = 0, keys = [], zeros = false;
 createServer((q, r) => { let b = ""; q.on("data", d => b += d).on("end", () => {
   const j = b && !q.url.startsWith("/push/") ? JSON.parse(b) : {}, out = (o, c = 200) => { r.writeHead(c, { "content-type": "application/json" }); r.end(JSON.stringify(o)); };
   if (q.url.startsWith("/bot")) { const m = q.url.split("/").pop(); sent.push([m, j]); return out(m === "getMe" ? { ok: true, result: { username: "latch_test_bot" } } : { ok: true }); }
   if (q.url.startsWith("/push/")) { pushed.push(q.url.slice(6)); r.writeHead(q.url.endsWith("gone") ? 410 : 201); return r.end(); }
   if (q.url === "/solana") { const a = sol.answer(j); return out(a || {}, a ? 200 : 503); }
   calls.push(q.method + " " + q.url); if (q.method === "POST") keys.push([q.url, q.headers["idempotency-key"]]);
-  if (q.url === "/sandbox/reset") { broke = false; for (const k in cards) delete cards[k]; return out({ ok: true }); }
-  if (q.url === "/cards") { if (broke) return out({ error: { message: "INSUFFICIENT_BALANCE" } }, 402); const id = "c" + ++made; cards[id] = { id, last4: "424" + made, balance_usd: 0, frozen: false }; return out({ card: cards[id] }); }
+  if (q.url === "/sandbox/reset") { broke = full = false; for (const k in cards) delete cards[k]; return out({ ok: true }); }
+  if (q.url === "/cards") { if (full) return out({ error: { message: "The sandbox holds up to 50 open cards. Close some or reset." } }, 409); if (broke) return out({ error: { message: "INSUFFICIENT_BALANCE" } }, 402); const id = "c" + ++made; cards[id] = { id, last4: "424" + made, balance_usd: 0, frozen: false }; return out({ card: cards[id] }); }
   if (q.url === "/payments") { const id = "p" + Object.keys(bills).length; bills[id] = j; return out({ id, status: "waiting", amount_usd: j.amount_usd, pay_amount: Math.round((j.amount_usd * 1.038 + .1) * 100) / 100 }); }
   if (q.url.startsWith("/sandbox/payments/")) { const p = bills[q.url.split("/")[3]]; if (stall) return out({ error: "busy" }, 503); setTimeout(() => cards[p.card_id].balance_usd += p.amount_usd, held); return out({ status: "paid" }); }
   if (/\?reveal=true$/.test(q.url)) { shown++; const k = cards[q.url.split("/")[2].split("?")[0]]; return out(k ? { card: { ...k, number: (zeros ? "000000000000" : "400000123456") + k.last4, cvv: "123", expiry: "11/29" } } : { error: "no" }, k ? 200 : 404); }
@@ -27,7 +27,7 @@ createServer((q, r) => { let b = ""; q.on("data", d => b += d).on("end", () => {
   if (/transactions$/.test(q.url)) { if (j.amount_usd > c.balance_usd && !c.frozen) return out({ status: "declined", decline_reason: "insufficient funds" }); if (!c.frozen) c.balance_usd -= j.amount_usd; return out(c.frozen ? { status: "declined", decline_reason: "card frozen" } : { status: "approved" }); }
   out(c || {});
 }); }).listen(8799);
-const w = spawn("npx", ["wrangler", "dev", "--port", "8798", "--persist-to", mkdtempSync("/tmp/latch-"), "--var", "VIBED_KEY:vbd_test_x", "VIBED_URL:http://127.0.0.1:8799", "TG_TOKEN:t0k", "SOL_RPC:http://127.0.0.1:8799/solana", "TG_URL:http://127.0.0.1:8799", "PUSH_TEST:http://127.0.0.1:8799", "MOVE_WAIT:1500"], { stdio: "pipe", detached: true });
+const w = spawn("npx", ["wrangler", "dev", "--port", "8798", "--persist-to", mkdtempSync("/tmp/latch-"), "--var", "VIBED_KEY:vbd_test_x", "VIBED_URL:http://127.0.0.1:8799", "TG_TOKEN:t0k", "SOL_RPC:http://127.0.0.1:8799/solana", "TG_URL:http://127.0.0.1:8799", "PUSH_TEST:http://127.0.0.1:8799", "MOVE_WAIT:1500", "REFILL_WAIT:3000"], { stdio: "pipe", detached: true });
 let logs = ""; w.stdout.on("data", d => logs += d); w.stderr.on("data", d => logs += d);
 const U = "http://127.0.0.1:8798", wait = ms => new Promise(r => setTimeout(r, ms));
 const until = async (f, what, ms = 15000) => { for (const t = Date.now(); Date.now() - t < ms; await wait(60)) { const x = await f(); if (x) return x; } throw new Error("Timed out: " + what); };
@@ -103,6 +103,10 @@ try {
   broke = true; const d = await (await fetch(U + "/api/new", { method: "POST", body: JSON.stringify({ parent: "Dad", family: "Ada" }) })).json(), dad = async m => (await fetch(`${U}/api/c/${d.id}`, { method: "POST", body: JSON.stringify({ key: d.parent, m }) })).json();
   await until(async () => (await dad()).v.card.ready, "refill", 25000); ok("when the test money runs out it starts again by itself");
   assert.ok((await pay()).error); await until(() => mum.v.card.ready && mum.v.lock === "locked", "renewed", 25000); assert.equal(mum.v.card.last4, "4243"); assert.equal((await pay()).ok, false); ok("older cards are made again, and stay locked");
+  await until(() => mum.v.card.ready, "settled", 25000); full = true; await wait(100);
+  const g = await (await fetch(U + "/api/new", { method: "POST", body: JSON.stringify({ parent: "Gran", family: "Ada" }) })).json(), gran = async (key, m) => (await fetch(`${U}/api/c/${g.id}`, { method: "POST", body: JSON.stringify({ key, m }) })).json();
+  await gran(g.parent, { t: "ask", what: "Bread", amount: 5 }); const q = (await gran(g.family)).v.ask; assert.match((await gran(g.family, { t: "yes", id: q.id })).r.error, /still being made/);
+  await until(async () => (await gran(g.parent)).v.card.ready, "room again", 25000); ok("when the sandbox is full of cards it starts again by itself");
   if (process.argv[2] === "--time") { await until(() => ada.v.lock === "locked", "x"); await until(() => mum.v.lock === "locked", "timer", 70000); ok("locks by itself after 1 minute"); }
   console.log("all good");
 } catch (e) { console.error(e, logs.slice(-1500)); process.exitCode = 1; }

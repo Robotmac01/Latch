@@ -252,8 +252,11 @@ export class Circle extends DurableObject {
       }
     } catch (e) {
       console.log("make", c.step, e.message);
-      // The sandbox starts with $1,000 of test money. When visitors use it up, start it again.
-      if (e.status === 402 && v.test) await this.env.HUB.get(this.env.HUB.idFromName("hub")).refill();
+      // The sandbox has $1,000 of test money and room for 50 cards. When visitors use either up, start it again.
+      // A new number for the next try, so Vibed does not repeat its old answer.
+      if (v.test && (e.status === 402 || (c.step === "issue" && /open cards|or reset/i.test(e.message)))) {
+        await this.env.HUB.get(this.env.HUB.idFromName("hub")).refill(); c.gen = (c.gen || 0) + 1; c.tries = Math.min(c.tries || 0, 20);
+      }
       if (e.status === 404) { for (const k in c) if (k !== "gen") delete c[k]; Object.assign(c, { step: "issue", gen: (c.gen || 0) + 1 }); await keep(); return this.show(); }
       c.error = e.message; c.tries = (c.tries || 0) + 1; await keep();
     }
@@ -368,7 +371,7 @@ export class Hub extends DurableObject {
     return true;
   }
   async refill() {
-    if (Date.now() - ((await this.look("refill")) || 0) < 120e3) return;
+    if (Date.now() - ((await this.look("refill")) || 0) < (Number(this.env.REFILL_WAIT) || 120e3)) return;
     await this.set("refill", Date.now());
     await vibed(this.env).reset().catch(e => console.log("refill", e.message));
   }

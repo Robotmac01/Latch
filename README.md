@@ -129,7 +129,7 @@ Keys go in `.dev.vars`. See `.env.example`. Latch makes its own devnet key on fi
 
 ## Tests
 
-43 on the lock rules. 9 on the Solana code, run on a real Solana runtime in memory. 4 on fingerprint sign in and alerts. 30 end to end on the built Worker, including a failed freeze, a card that does not load, Solana being down, and the secret word used while money is moving.
+43 on the lock rules. 9 on the Solana code, run on a real Solana runtime in memory. 4 on fingerprint sign in and alerts. 31 end to end on the built Worker, including a failed freeze, a card that does not load, Solana being down, and the secret word used while money is moving.
 
 ## Credits
 

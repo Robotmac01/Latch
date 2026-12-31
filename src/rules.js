@@ -129,7 +129,7 @@ export function act(prev, a, now) {
     case "yes": {
       if (s.held) return no("The secret word was used. Mark them safe first.");
       if (!live()) return no("That request is gone.");
-      if (s.lock !== "locked") return no("The card is busy. Try again.");
+      if (s.lock !== "locked") return no(s.card && s.card.step !== "ready" ? "The card is still being made. Try again in a moment." : "The card is busy. Try again.");
       if (s.cool > now) return no(`Cooling off. You can answer in ${Math.ceil((s.cool - now) / 60e3)} min.`);
       const two = needsTwo(s, now);
       if (a.by === "backup" && !two && !s.ask.sent) return no(`${F} answers first.`);
