@@ -2,7 +2,8 @@
 export function vibed(env) {
   if (!env.VIBED_KEY) return null;
   const base = env.VIBED_URL || "https://vibed.cards/api/v1";
-  const call = async (method, path, body, idem) => {
+  // Every POST carries a key, so a repeat is never charged twice. A lock always gets a new one: an old key could replay an old answer and leave the card open.
+  const call = async (method, path, body, idem = method === "POST" ? crypto.randomUUID() : "") => {
     const r = await fetch(base + path, {
       method, headers: { authorization: `Bearer ${env.VIBED_KEY}`, "content-type": "application/json", ...(idem ? { "idempotency-key": idem } : {}) },
       body: body ? JSON.stringify(body) : undefined
@@ -19,6 +20,8 @@ export function vibed(env) {
     get: id => call("GET", `/cards/${id}`),
     // Number, expiry and CVV, or a single-use page. Never stored, never logged.
     reveal: id => call("GET", `/cards/${id}?reveal=true`).then(r => r.card || r),
+    // Codes a shop asks for, from the last 30 minutes.
+    codes: id => call("GET", `/cards/${id}/codes`).then(r => r.codes || []),
     freeze: id => call("POST", `/cards/${id}/freeze`),
     unfreeze: id => call("POST", `/cards/${id}/unfreeze`),
     buy: (id, amount_usd, merchant) => call("POST", `/sandbox/cards/${id}/transactions`, { amount_usd, merchant, outcome: "approved" }),
@@ -27,7 +30,7 @@ export function vibed(env) {
     checkout: (card_id, amount_usd, client_ref) => call("POST", "/payments", { type: "topup", card_id, amount_usd, client_ref }).then(r => r.payment || r),
     payment: id => call("GET", `/payments/${id}`).then(r => r.payment || r),
     // Sandbox only: tells Vibed the customer paid. With a live key the customer pays Vibed's own address.
-    paid: id => call("POST", `/sandbox/payments/${id}/pay`)
+    paid: id => call("POST", `/sandbox/payments/${id}/pay`, undefined, id + "-paid")
   };
 }
 // Vibed's sandbox shows every card as zeros. For a test card we draw digits of its own, the same each time, around Vibed's real last four.

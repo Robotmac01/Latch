@@ -7,13 +7,13 @@ import assert from "node:assert/strict";
 import { chain } from "./chain.mjs";
 import { newSeed, address, sign, order, ata } from "../src/solana.js";
 const sol = chain(), bills = {}; let stall = 0, held = 0;
-const pushed = [], calls = [], cards = {}, sent = []; let failFreeze = 0, broke = false, made = 0, shown = 0, zeros = false;
+const pushed = [], calls = [], cards = {}, sent = []; let failFreeze = 0, broke = false, made = 0, shown = 0, keys = [], codes = [], zeros = false;
 createServer((q, r) => { let b = ""; q.on("data", d => b += d).on("end", () => {
   const j = b && !q.url.startsWith("/push/") ? JSON.parse(b) : {}, out = (o, c = 200) => { r.writeHead(c, { "content-type": "application/json" }); r.end(JSON.stringify(o)); };
   if (q.url.startsWith("/bot")) { const m = q.url.split("/").pop(); sent.push([m, j]); return out(m === "getMe" ? { ok: true, result: { username: "latch_test_bot" } } : { ok: true }); }
   if (q.url.startsWith("/push/")) { pushed.push(q.url.slice(6)); r.writeHead(q.url.endsWith("gone") ? 410 : 201); return r.end(); }
   if (q.url === "/solana") { const a = sol.answer(j); return out(a || {}, a ? 200 : 503); }
-  calls.push(q.method + " " + q.url);
+  calls.push(q.method + " " + q.url); if (q.method === "POST") keys.push([q.url, q.headers["idempotency-key"]]);
   if (q.url === "/sandbox/reset") { broke = false; for (const k in cards) delete cards[k]; return out({ ok: true }); }
   if (q.url === "/cards") { if (broke) return out({ error: { message: "INSUFFICIENT_BALANCE" } }, 402); const id = "c" + ++made; cards[id] = { id, last4: "424" + made, balance_usd: 0, frozen: false }; return out({ card: cards[id] }); }
   if (q.url === "/payments") { const id = "p" + Object.keys(bills).length; bills[id] = j; return out({ id, status: "waiting", amount_usd: j.amount_usd, pay_amount: Math.round((j.amount_usd * 1.038 + .1) * 100) / 100 }); }
@@ -21,6 +21,7 @@ createServer((q, r) => { let b = ""; q.on("data", d => b += d).on("end", () => {
   if (/\?reveal=true$/.test(q.url)) { shown++; const k = cards[q.url.split("/")[2].split("?")[0]]; return out(k ? { card: { ...k, number: (zeros ? "000000000000" : "400000123456") + k.last4, cvv: "123", expiry: "11/29" } } : { error: "no" }, k ? 200 : 404); }
   const [, , id, op] = q.url.split("/"), c = cards[q.url.includes("sandbox") ? q.url.split("/")[3] : id];
   if (!c) return out({ error: { message: "No such card" } }, 404);
+  if (/codes$/.test(q.url)) return out({ codes, wallet_code_status: "none" });
   if (/topup$/.test(q.url)) { c.balance_usd += j.amount; return out({ status: "processing" }); }
   if (/unfreeze$/.test(q.url)) { c.frozen = false; return out({ status: "active" }); }
   if (/freeze$/.test(q.url)) { if (failFreeze-- > 0) return out({ error: "busy" }, 503); c.frozen = true; return out({ status: "frozen" }); }
@@ -83,6 +84,9 @@ try {
   { const own = await got(mum, { t: "see" }); assert.equal(own.number, "4000001234564241"); assert.equal(own.cvv, "123"); assert.ok((await got(ada, { t: "see" })).error); assert.ok((await http(adaKey, { t: "see" })).r.error);
     zeros = true; const t1 = await got(mum, { t: "see" }), t2 = await got(mum, { t: "see" }); zeros = false; assert.ok(t1.test); assert.match(t1.number, /^4\d{11}4241$/); assert.equal(t1.number, t2.number);
     await got(mum, { t: "see" }); await wait(200); const all = JSON.stringify([ada.v, mum.v, ada.r]) + logs; assert.ok(!all.includes("4000001234564241") && !/"cvv":"123"/.test(all)); assert.equal(ada.v.log.filter(l => /looked at the card number/.test(l.text)).length, 1); assert.ok(!mum.v.log.some(l => /looked/.test(l.text))); ok("while it is open, only the holder can see the number and CVV"); }
+  { const iso = d => new Date(Date.now() + d).toISOString(); codes = [{ code: "111111", kind: "payment_3ds", received_at: iso(-600e3) }, { code: "222222", kind: "wallet", received_at: iso(0) }]; const n0 = ada.v.log.filter(l => /payment code/i.test(l.text)).length; await wait(7500); assert.ok(!["111111", "222222"].includes(ada.v.code));
+    codes.push({ code: "482913", kind: "payment_3ds", received_at: iso(0) }); await until(() => ada.v.code === "482913", "asked for code"); await wait(7000); assert.equal(ada.v.log.filter(l => /payment code/i.test(l.text)).length, n0 + 1); assert.ok(!/482913|222222|111111/.test(JSON.stringify(mum.v))); codes = [];
+    ok("Latch asks Vibed for the payment code: this yes only, never a wallet code, never on the holder's screen"); }
   assert.equal((await pay(200)).ok, false); assert.equal((await pay(14)).ok, true); await until(() => mum.v.lock === "locked" && ada.v.lock === "locked", "relock"); assert.equal(cards.c1.balance_usd, 0); { const n = shown; assert.ok((await got(mum, { t: "see" })).error); assert.equal(shown, n); } ok("a shop that tries $200 is declined, the $14 goes through");
   stall = 1; await got(mum, { t: "ask", what: "Soap", amount: 6 }); await until(() => ada.v.ask, "ask"); await sayYes(ada); await until(() => ada.v.log.some(l => /went back/.test(l.text)), "refund"); assert.ok(cards.c1.frozen); assert.equal(ada.v.lock, "locked"); assert.equal(await wallet(), 190.56); stall = 0; ok("if the card does not load, the money goes back and the card stays locked");
   sol.down.on = true; assert.ok((await sayYes(ada)).error || ada.v.lock !== "open"); assert.ok(cards.c1.frozen); sol.down.on = false; ok("if Solana is down, the card stays locked");
@@ -94,6 +98,7 @@ try {
   const day = +new Date().toLocaleDateString("en-GB", { day: "numeric", timeZone: "UTC" });
   { cards.c1.balance_usd = 0; await got(ada, { t: "addbill", what: "Light", amount: 7, day: Math.min(28, day) }); await until(() => mum.v.due.length, "bill due"); assert.ok((await got(mum, { t: "bill", id: mum.v.due[0].id })).error); const al = await got(ada, { t: "allow", pub }); assert.equal(al.total, 96); assert.ok((await got(ada, { t: "allowed", sig: await sign((await order(al.q)).bytes, seed) })).ok); await got(mum, { t: "bill", id: mum.v.due[0].id }); await until(() => mum.v.lock === "open", "bill opens"); assert.equal((await pay(7)).ok, true); await until(() => mum.v.lock === "locked" && !mum.v.due.length, "bill used"); ok("a regular bill opens once without a new yes, inside the ceiling the family signed"); }
   await got(ada, { t: "rules", rules: { day: 10 } }); await got(mum, { t: "ask", what: "Shoes", amount: 40 }); await until(() => ada.v.ask, "ask"); assert.match((await got(ada, { t: "yes", id: ada.v.ask.id })).error, /daily limit/); await got(ada, { t: "rules", rules: { day: 0 } }); await got(ada, { t: "no", id: ada.v.ask.id }); ok("the daily limit holds against a yes");
+  assert.ok(keys.length > 8 && keys.every(k => k[1])); { const f = keys.filter(k => /freeze$/.test(k[0])).map(k => k[1]); assert.ok(f.length > 2); assert.equal(new Set(f).size, f.length); } ok("every POST to Vibed has a key, and no lock reuses one");
   await fetch(U + "/api/status"); const sec = sent.find(x => x[0] === "setWebhook")[1].secret_token, tg = b => fetch(U + "/hook/telegram", { method: "POST", body: JSON.stringify(b), headers: { "x-telegram-bot-api-secret-token": sec } });
   const say = (id, text) => tg({ message: { chat: { id }, text, message_id: 1 } }), tap = (id, data) => tg({ callback_query: { id: "1", data, message: { chat: { id } } } });
   await say(1, `/start ${c.id}_${c.parent}`); await say(2, `/start ${c.id}_${adaKey}`); await until(() => ada.v.lock === "locked", "locked"); cards.c1.balance_usd = 12; await say(1, "Shoes $12"); await tap(1, "call:0");

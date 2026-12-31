@@ -217,13 +217,15 @@ export class Circle extends DurableObject {
   async plan() {
     const s = await this.get(), now = Date.now();
     const slow = s.card && s.card.step !== "ready" && (s.card.tries || 0) > 40;
-    const at = s.lock === "locking" ? now + (slow ? 600e3 : 5000) : next(s, now);
+    let at = s.lock === "locking" ? now + (slow ? 600e3 : 5000) : next(s, now);
+    if (this.asks(s)) at = Math.min(at || Infinity, now + 6000);
     if (at) await this.ctx.storage.setAlarm(Math.max(at, now + 50));
   }
   async alarm() {
     let s = await this.get();
     if (!s) return;
     if (s.card && s.card.step !== "ready") { await this.make(); s = await this.get(); }
+    if (this.asks(s)) await this.codes();
     if (s.lock === "locking" && (!s.card || s.card.step === "ready")) return this.card("freeze").then(() => this.plan());
     if (s.lock === "locking") return this.plan();
     await this.run({ t: "tick" });
@@ -304,7 +306,18 @@ export class Circle extends DurableObject {
     try { const p = await v.checkout(s.card.id, Math.min(500, Math.max(9, Number(m.amount) || 20)), s.id); return { ok: true, url: p.checkout_url, usdc: p.pay_amount }; }
     catch (e) { return { error: e.message }; }
   }
+  // While a yes is open, ask Vibed for the code a shop may want. Only a payment code, only from this yes, and only for the people who say yes.
+  asks(s) { return s.lock === "open" && !s.held && s.card?.step === "ready" && !!this.env.VIBED_KEY; }
+  async codes() {
+    const s = await this.get(), list = await vibed(this.env).codes(s.card.id).catch(e => console.log("codes", e.message));
+    const c = (list || []).filter(x => x.code && (x.kind || "payment_3ds") === "payment_3ds" && Date.parse(x.received_at) >= s.at - 5000).sort((a, b) => Date.parse(b.received_at) - Date.parse(a.received_at))[0];
+    const n = await this.get(), k = c && c.received_at + c.code;
+    if (!c || !this.asks(n) || n.coded === k) return;
+    n.coded = k; await this.put(n);
+    if (n.code?.v !== String(c.code)) await this.run({ t: "code", code: c.code });
+  }
   async hook(type, d) {
+    if (type === "card.otp" && ((d.kind || "payment_3ds") !== "payment_3ds" || (await this.get()).code?.v === String(d.code))) return;
     if (type === "card.otp" && d.code) return this.run({ t: "code", code: d.code });
     if (type === "card.transaction") {
       const s = await this.get(), k = String(d.id || d.transaction_id || "");
@@ -448,7 +461,7 @@ export default {
     if (p === "/api/push") return json({ key: (await hub.vapid()).pub });
     const kk = p.match(/^\/api\/key\/(start|new|in|get|save|drop)$/);
     if (kk && req.method === "POST") { const o = req.headers.get("origin"); if (o && o !== u.origin) return json({ error: "No" }, 400); return json(await env.HUB.get(env.HUB.idFromName("keys")).keys(kk[1], await req.json().catch(() => ({})), u.origin, req.headers.get("cf-connecting-ip") || "local")); }
-    if (p === "/api/status") return json({ card: env.VIBED_KEY ? (env.VIBED_KEY.startsWith("vbd_test_") ? "vibed-test" : "live-key-not-used") : "none", telegram: await hub.bot().catch(() => null), codes: !!env.VIBED_WEBHOOK_SECRET, checks: (await hub.look("checks")) || 0, solana: { net: "devnet", ...(await env.HUB.get(env.HUB.idFromName("sol")).sol("info")) } });
+    if (p === "/api/status") return json({ card: env.VIBED_KEY ? (env.VIBED_KEY.startsWith("vbd_test_") ? "vibed-test" : "live-key-not-used") : "none", telegram: await hub.bot().catch(() => null), codes: !!env.VIBED_KEY, checks: (await hub.look("checks")) || 0, solana: { net: "devnet", ...(await env.HUB.get(env.HUB.idFromName("sol")).sol("info")) } });
     // Counts that a check happened. The message itself never leaves the phone.
     if (p === "/api/checked" && req.method === "POST") { await hub.tally(req.headers.get("cf-connecting-ip") || "local"); return json({ ok: true }); }
     if (p === "/check") return file(html.replace(/(<title>|og:title" content=")[^<"]*/g, "$1Is this a scam? Check a message.").replace(/((?:name="description"|og:description") content=")[^"]*/g, "$1Paste a message and see the warning signs. No sign-up. It stays on your phone."), "text/html");

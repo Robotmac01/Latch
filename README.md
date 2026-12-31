@@ -74,7 +74,9 @@ All calls are in `src/vibed.js`.
 - `GET /cards/{id}?reveal=true` shows the number, expiry and CVV to the card holder
 - `POST /payments` prices each yes, `POST /sandbox/payments/{id}/pay` settles it on test money
 - `POST /sandbox/cards/{id}/transactions` lets a judge try a payment
+- `GET /cards/{id}/codes` is asked while a yes is open, so the shop's code reaches the people who said yes
 - `card.otp` and `card.transaction` webhooks, signature checked
+- An `Idempotency-Key` on every POST, with a new one for every lock
 
 ## How Solana is used
 
@@ -111,7 +113,7 @@ Ada's phone --+    one lock per      +-- Telegram
 | Scam check | Looks for known warning signs, in English. It never says a message is safe |
 | Translations | Written with AI. Not yet checked by native speakers |
 | Telegram | Built, tested against a stand-in, needs a bot token |
-| Payment codes | Built, needs the webhook secret. Vibed's docs do not say if the cardholder also gets the code another way |
+| Payment codes | On. Asked from Vibed while a card is open. Tested against a stand-in: Vibed's docs do not say if the sandbox ever makes a code |
 | Card number on a test card | Vibed's sandbox returns zeros. Latch draws digits of its own for each card, keeps Vibed's last four, marks it "Test card, cannot pay", and makes the check digit wrong so it is never a real card. With a live key the number is Vibed's |
 | Real cards | Off. Live keys are ignored |
 
@@ -129,7 +131,7 @@ Keys go in `.dev.vars`. See `.env.example`. Latch makes its own devnet key on fi
 
 ## Tests
 
-44 on the lock rules. 9 on the Solana code, run on a real Solana runtime in memory. 4 on fingerprint sign in and alerts. 30 end to end on the built Worker, including a failed freeze, a forged webhook, a card that does not load, Solana being down, and the secret word used while money is moving.
+44 on the lock rules. 9 on the Solana code, run on a real Solana runtime in memory. 4 on fingerprint sign in and alerts. 32 end to end on the built Worker, including a failed freeze, a forged webhook, a card that does not load, Solana being down, and the secret word used while money is moving.
 
 ## Credits
 
