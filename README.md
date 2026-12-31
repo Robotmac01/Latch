@@ -113,7 +113,7 @@ Ada's phone --+    one lock per      +-- Telegram
 | Scam check | Looks for known warning signs, in English. It never says a message is safe |
 | Translations | Written with AI. Not yet checked by native speakers |
 | Telegram | Built, tested against a stand-in, needs a bot token |
-| Payment codes | On. Asked from Vibed while a card is open. Tested against a stand-in: Vibed's docs do not say if the sandbox ever makes a code |
+| Payment codes | On. Asked from Vibed while a card is open. Vibed's live endpoint answers 200 and says "Sandbox cards get no real codes" (checked 31 December 2026), so a code arriving is tested against a stand-in. It needs a live card to be seen for real |
 | Card number on a test card | Vibed's sandbox returns zeros. Latch draws digits of its own for each card, keeps Vibed's last four, marks it "Test card, cannot pay", and makes the check digit wrong so it is never a real card. With a live key the number is Vibed's |
 | Real cards | Off. Live keys are ignored |
 
